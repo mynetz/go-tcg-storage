@@ -102,16 +102,32 @@ type Opalite struct {
 	// TODO
 }
 
+// PyriteV1 is the feature dependent data of the Pyrite SSC V1.00 feature
+// descriptor (feature code 0x0302).
+//
+// The layout matches the descriptor from byte 4 on: bytes 8 to 12 are
+// reserved for future common SSC parameters, so the C_PIN_SID fields are
+// bytes 13 and 14.
+//
+// Ref: Pyrite SSC v1.00 §3.1.1.4 "Pyrite SSC Feature", Table 6.
 type PyriteV1 struct {
 	CommonSSC
-	_                             [4]byte
+	_                             [5]byte
 	InitialCPINSIDIndicator       uint8
 	BehaviorCPINSIDuponTPerRevert uint8
 }
 
+// PyriteV2 is the feature dependent data of the Pyrite SSC V2.00 feature
+// descriptor (feature code 0x0303).
+//
+// The layout matches the descriptor from byte 4 on: bytes 8 to 12 are
+// reserved for future common SSC parameters, so the C_PIN_SID fields are
+// bytes 13 and 14.
+//
+// Ref: Pyrite SSC v2.01 §3.1.1.4 "Pyrite SSC V2.00 Feature", Table 6.
 type PyriteV2 struct {
 	CommonSSC
-	_                             [4]byte
+	_                             [5]byte
 	InitialCPINSIDIndicator       uint8
 	BehaviorCPINSIDuponTPerRevert uint8
 }
