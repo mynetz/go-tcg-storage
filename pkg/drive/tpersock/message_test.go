@@ -292,6 +292,8 @@ type payload interface {
 func payloadTypes() []payload {
 	return []payload{
 		new(StatusReply),
+		new(Hello),
+		new(HelloReply),
 	}
 }
 
@@ -302,6 +304,8 @@ func payloadTypes() []payload {
 func FuzzPayloads(f *testing.F) {
 	f.Add([]byte{0x04, 0x00, 0x00, 0x00})
 	f.Add([]byte{})
+	f.Add(goldenHello)
+	f.Add(goldenHelloReply)
 	f.Fuzz(func(t *testing.T, b []byte) {
 		for i, p := range payloadTypes() {
 			if err := p.UnmarshalBinary(b); err != nil {
