@@ -42,8 +42,37 @@ type DriveIntf interface {
 	Closer
 }
 
+// SendReceive runs the IF-SEND and IF-RECV commands of a drive. The
+// interface carries them in its security protocol commands: SCSI SECURITY
+// PROTOCOL OUT and IN, ATA TRUSTED SEND and RECEIVE, NVMe Security Send
+// and Receive.
+//
+// Ref: Core Spec §3.3.1; SIIS v1.20 §4.3, §5.3, §6.3.
 type SendReceive interface {
+	// IFRecv runs one IF-RECV command.
+	//
+	// Parameters:
+	//   - proto: the security protocol.
+	//   - sps: the SP Specific field; the ComID for TCG protocols.
+	//   - data: the receive buffer; len(*data) is the allocation length.
+	//
+	// Returns nil once the response is in the buffer, ErrNotSupported
+	// if the drive rejects the command, e.g. for an unsupported
+	// security protocol, or another error.
+	//
+	// Implementations write the response into the array that *data
+	// refers to and never point *data at another array: callers such
+	// as HandleComIDRequest keep reading the array they passed in.
 	IFRecv(proto SecurityProtocol, sps uint16, data *[]byte) error
+	// IFSend runs one IF-SEND command.
+	//
+	// Parameters:
+	//   - proto: the security protocol.
+	//   - sps: the SP Specific field; the ComID for TCG protocols.
+	//   - data: the payload; len(data) is the transfer length.
+	//
+	// Returns nil once the drive accepted the payload, ErrNotSupported
+	// if the drive rejects the command, or another error.
 	IFSend(proto SecurityProtocol, sps uint16, data []byte) error
 }
 
@@ -56,30 +85,22 @@ type Closer interface {
 	Close() error
 }
 
-// Returns a list of supported security protocols.
+// SecurityProtocols returns the security protocols the drive supports.
+//
+// Parameters:
+//   - d: the drive to ask.
+//
+// Returns the protocols in the order the drive lists them, the error of
+// the drive, or an error wrapping ErrInvalidSecurityProtocolList if the
+// response cannot be parsed.
+//
+// Ref: SPC-4 §7.7.1.3, Table 512.
 func SecurityProtocols(d DriveIntf) ([]SecurityProtocol, error) {
 	raw := make([]byte, 2048)
 	if err := d.IFRecv(SecurityProtocolInformation, 0, &raw); err != nil {
 		return nil, err
 	}
-	buf := bytes.NewBuffer(raw)
-	hdr := struct {
-		_      [6]byte
-		Length uint16
-	}{}
-	if err := binary.Read(buf, binary.BigEndian, &hdr); err != nil {
-		return nil, fmt.Errorf("failed to parse security protocol list header: %v", err)
-	}
-	i := hdr.Length
-	list := make([]uint8, i)
-	if err := binary.Read(buf, binary.BigEndian, list); err != nil {
-		return nil, fmt.Errorf("failed to read security protocol list: %v", err)
-	}
-	res := []SecurityProtocol{}
-	for _, i := range list {
-		res = append(res, SecurityProtocol(i))
-	}
-	return res, nil
+	return ParseSecurityProtocolList(raw)
 }
 
 // Returns the X.509 security certificate from the drive.

@@ -102,16 +102,32 @@ type Opalite struct {
 	// TODO
 }
 
+// PyriteV1 is the feature dependent data of the Pyrite SSC V1.00 feature
+// descriptor (feature code 0x0302).
+//
+// The layout matches the descriptor from byte 4 on: bytes 8 to 12 are
+// reserved for future common SSC parameters, so the C_PIN_SID fields are
+// bytes 13 and 14.
+//
+// Ref: Pyrite SSC v1.00 §3.1.1.4 "Pyrite SSC Feature", Table 6.
 type PyriteV1 struct {
 	CommonSSC
-	_                             [4]byte
+	_                             [5]byte
 	InitialCPINSIDIndicator       uint8
 	BehaviorCPINSIDuponTPerRevert uint8
 }
 
+// PyriteV2 is the feature dependent data of the Pyrite SSC V2.00 feature
+// descriptor (feature code 0x0303).
+//
+// The layout matches the descriptor from byte 4 on: bytes 8 to 12 are
+// reserved for future common SSC parameters, so the C_PIN_SID fields are
+// bytes 13 and 14.
+//
+// Ref: Pyrite SSC v2.01 §3.1.1.4 "Pyrite SSC V2.00 Feature", Table 6.
 type PyriteV2 struct {
 	CommonSSC
-	_                             [4]byte
+	_                             [5]byte
 	InitialCPINSIDIndicator       uint8
 	BehaviorCPINSIDuponTPerRevert uint8
 }
@@ -145,8 +161,55 @@ type NamespaceLocking struct {
 	UnusedKeyCount            uint32
 	MaximumRangesPerNamespace uint32
 }
+
+// DataRemovalMechanism is a set of data removal mechanisms, one bit per
+// mechanism.
+//
+// Ref: Pyrite SSC v2.01 §3.1.1.5.2, Table 8; Opal SSC v2.30 §3.1.1.6.3,
+// Table 10.
+type DataRemovalMechanism uint8
+
+const (
+	DataRemovalOverwriteDataErase  DataRemovalMechanism = 1 << 0 // Ref: Pyrite SSC v2.01 Table 8, bit 0 "Overwrite Data Erase"
+	DataRemovalBlockErase          DataRemovalMechanism = 1 << 1 // Ref: Pyrite SSC v2.01 Table 8, bit 1 "Block Erase"
+	DataRemovalCryptoErase         DataRemovalMechanism = 1 << 2 // Ref: Pyrite SSC v2.01 Table 8, bit 2 "Crypto Erase"
+	DataRemovalUnmap               DataRemovalMechanism = 1 << 3 // Ref: Pyrite SSC v2.01 Table 8, bit 3 "Unmap"
+	DataRemovalResetWritePointers  DataRemovalMechanism = 1 << 4 // Ref: Pyrite SSC v2.01 Table 8, bit 4 "Reset Write Pointers"
+	DataRemovalVendorSpecificErase DataRemovalMechanism = 1 << 5 // Ref: Pyrite SSC v2.01 Table 8, bit 5 "Vendor Specific Erase"
+
+	// dataRemovalMechanismMask covers the defined mechanism bits; bits 6
+	// and 7 are reserved.
+	dataRemovalMechanismMask DataRemovalMechanism = 0x3F
+)
+
+// DataRemoval is the feature dependent data of the Supported Data Removal
+// Mechanism feature descriptor (feature code 0x0404).
+//
+// Version 1 of the descriptor is defined by Pyrite; version 2 adds the
+// Data Removal Operation Interrupted bit and is defined by Opal 2.30,
+// which also reserves the removal times of mechanism bits 3 and 4. A
+// field that a version does not define reads as zero.
+//
+// Ref: Pyrite SSC v2.01 §3.1.1.5, Table 7; Opal SSC v2.30 §3.1.1.6,
+// Table 8.
 type DataRemoval struct {
-	// TODO
+	// OperationProcessing is set while the TPer performs a data removal
+	// operation such as Revert or RevertSP.
+	OperationProcessing bool
+	// OperationInterrupted is set when a data removal operation was
+	// interrupted, e.g. by a power loss (version 2 only).
+	OperationInterrupted bool
+	// SupportedMechanisms holds the data removal mechanisms the TPer
+	// supports.
+	SupportedMechanisms DataRemovalMechanism
+	// TimeInMinutes holds the mechanisms whose removal time in Times is
+	// counted in units of 2 minutes; the others count in units of 2
+	// seconds. This is the Data Removal Time Format field.
+	TimeInMinutes DataRemovalMechanism
+	// Times holds the estimated removal time of mechanism bit 0 to 5, in
+	// the unit TimeInMinutes selects. 0 means not reported, and 65535
+	// means more than 131068 units.
+	Times [6]uint16
 }
 type NamespaceGeometry struct {
 	// TODO
@@ -337,9 +400,38 @@ func ReadNamespaceLockingFeature(rdr io.Reader) (*NamespaceLocking, error) {
 	}, nil
 }
 
+// ReadDataRemovalFeature decodes the feature dependent data of a Supported
+// Data Removal Mechanism feature descriptor.
+//
+// Parameters:
+//   - rdr: the descriptor from byte 4 on.
+//
+// Returns the decoded descriptor, or the error of the underlying read when
+// rdr holds fewer than the 16 bytes that carry defined fields.
+//
+// Reserved bits are ignored, and the reserved bytes 20 to 35 are left
+// unread for the caller to discard, like the other Read functions do.
+//
+// Ref: Pyrite SSC v2.01 §3.1.1.5, Table 7; Opal SSC v2.30 §3.1.1.6,
+// Table 8.
 func ReadDataRemovalFeature(rdr io.Reader) (*DataRemoval, error) {
-	f := &DataRemoval{}
-	return f, nil
+	d := struct {
+		_          uint8
+		Processing uint8
+		Supported  uint8
+		TimeFormat uint8
+		Times      [6]uint16
+	}{}
+	if err := binary.Read(rdr, binary.BigEndian, &d); err != nil {
+		return nil, err
+	}
+	return &DataRemoval{
+		OperationProcessing:  d.Processing&0x01 != 0,
+		OperationInterrupted: d.Processing&0x02 != 0,
+		SupportedMechanisms:  DataRemovalMechanism(d.Supported) & dataRemovalMechanismMask,
+		TimeInMinutes:        DataRemovalMechanism(d.TimeFormat) & dataRemovalMechanismMask,
+		Times:                d.Times,
+	}, nil
 }
 
 func ReadNamespaceGeometryFeature(rdr io.Reader) (*NamespaceGeometry, error) {
