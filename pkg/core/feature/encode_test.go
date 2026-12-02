@@ -121,3 +121,50 @@ func TestLockingMarshalBinary(t *testing.T) {
 		})
 	}
 }
+
+// TestPyriteV2MarshalBinary encodes Pyrite SSC V2.00 feature descriptors
+// and decodes them again.
+//
+// Ref: Pyrite SSC v2.01 §3.1.1.4, Table 6.
+func TestPyriteV2MarshalBinary(t *testing.T) {
+	tests := []struct {
+		name string
+		f    PyriteV2
+		want []byte
+	}{
+		{
+			// As a WD PC SN740 reports it.
+			name: "WD PC SN740",
+			f:    PyriteV2{CommonSSC: CommonSSC{BaseComID: 0x7FFE, NumComID: 1}},
+			want: []byte{0x7F, 0xFE, 0x00, 0x01, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		},
+		{
+			// The marker values of pyriteBody land in bytes 13 and 14.
+			name: "C_PIN_SID markers",
+			f: PyriteV2{
+				CommonSSC:                     CommonSSC{BaseComID: 0x07FE, NumComID: 1},
+				InitialCPINSIDIndicator:       0xAA,
+				BehaviorCPINSIDuponTPerRevert: 0xBB,
+			},
+			want: pyriteBody,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := tc.f.MarshalBinary()
+			if err != nil {
+				t.Fatalf("MarshalBinary: %v", err)
+			}
+			if !bytes.Equal(got, tc.want) {
+				t.Errorf("MarshalBinary = % x, want % x", got, tc.want)
+			}
+			back, err := ReadPyriteV2Feature(bytes.NewReader(got))
+			if err != nil {
+				t.Fatalf("ReadPyriteV2Feature: %v", err)
+			}
+			if *back != tc.f {
+				t.Errorf("ReadPyriteV2Feature = %+v, want %+v", *back, tc.f)
+			}
+		})
+	}
+}

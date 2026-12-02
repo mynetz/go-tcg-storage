@@ -12,6 +12,8 @@
 
 package feature
 
+import "encoding/binary"
+
 // tperDataSize is the size of the feature dependent data of the TPer
 // feature descriptor.
 //
@@ -77,5 +79,29 @@ func (f *Locking) MarshalBinary() ([]byte, error) {
 		bit(f.MBREnabled, 0x10) |
 		bit(f.MBRDone, 0x20) |
 		bit(!f.MBRShadowing, 0x40)
+	return b, nil
+}
+
+// pyriteDataSize is the size of the feature dependent data of the Pyrite
+// SSC feature descriptor.
+//
+// Ref: Pyrite SSC v2.01 §3.1.1.4, Table 6.
+const pyriteDataSize = 16
+
+// MarshalBinary encodes the feature dependent data of the Pyrite SSC V2.00
+// feature descriptor.
+//
+// Returns the 16 bytes that follow the descriptor header. The error is
+// always nil; it exists to implement encoding.BinaryMarshaler.
+//
+// Ref: Pyrite SSC v2.01 §3.1.1.4, Table 6.
+func (f *PyriteV2) MarshalBinary() ([]byte, error) {
+	b := make([]byte, pyriteDataSize)
+	// Offsets are relative to byte 4 of the descriptor; bytes 8 to 12 and
+	// 15 to 19 are reserved.
+	binary.BigEndian.PutUint16(b[0:2], f.BaseComID)
+	binary.BigEndian.PutUint16(b[2:4], f.NumComID)
+	b[9] = f.InitialCPINSIDIndicator
+	b[10] = f.BehaviorCPINSIDuponTPerRevert
 	return b, nil
 }
