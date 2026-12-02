@@ -4,9 +4,9 @@ on:
   push:
     tags: [ 'v*' ]
     branches: [ 'main' ]
+  # Pull requests to any branch, so that stacked pull requests are checked
+  # as well.
   pull_request:
-    tags: [ 'v*' ]
-    branches: [ 'main' ]
 
 jobs:
 
