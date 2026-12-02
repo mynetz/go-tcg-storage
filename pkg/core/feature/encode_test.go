@@ -58,3 +58,66 @@ func TestTPerMarshalBinary(t *testing.T) {
 		})
 	}
 }
+
+// TestLockingMarshalBinary encodes Locking feature descriptors and decodes
+// them again.
+//
+// Ref: Core Spec §3.3.6.5, Table 43; Pyrite SSC v2.01 §3.1.1.3, Table 5.
+func TestLockingMarshalBinary(t *testing.T) {
+	tests := []struct {
+		name string
+		f    Locking
+		want []byte
+	}{
+		{
+			// A Pyrite drive without MBR shadowing in its factory state,
+			// as a WD PC SN740 reports it (version 2).
+			name: "pyrite factory state",
+			f:    Locking{LockingSupported: true},
+			want: []byte{0x41, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		},
+		{
+			// A locked Opal drive with MBR shadowing, as a Samsung SSD 860
+			// EVO reports it (version 1).
+			name: "opal locked",
+			f: Locking{
+				LockingSupported: true,
+				LockingEnabled:   true,
+				Locked:           true,
+				MediaEncryption:  true,
+				MBREnabled:       true,
+				MBRShadowing:     true,
+			},
+			want: []byte{0x1F, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		},
+		{
+			name: "mbr done",
+			f: Locking{
+				LockingSupported: true,
+				LockingEnabled:   true,
+				MBREnabled:       true,
+				MBRDone:          true,
+				MBRShadowing:     true,
+			},
+			want: []byte{0x33, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := tc.f.MarshalBinary()
+			if err != nil {
+				t.Fatalf("MarshalBinary: %v", err)
+			}
+			if !bytes.Equal(got, tc.want) {
+				t.Errorf("MarshalBinary = % x, want % x", got, tc.want)
+			}
+			back, err := ReadLockingFeature(bytes.NewReader(got))
+			if err != nil {
+				t.Fatalf("ReadLockingFeature: %v", err)
+			}
+			if *back != tc.f {
+				t.Errorf("ReadLockingFeature = %+v, want %+v", *back, tc.f)
+			}
+		})
+	}
+}

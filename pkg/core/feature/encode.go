@@ -49,3 +49,33 @@ func (f *TPer) MarshalBinary() ([]byte, error) {
 		bit(f.ComIDMgmtSupported, 0x40)
 	return b, nil
 }
+
+// lockingDataSize is the size of the feature dependent data of the Locking
+// feature descriptor.
+//
+// Ref: Core Spec §3.3.6.5, Table 43.
+const lockingDataSize = 12
+
+// MarshalBinary encodes the feature dependent data of the Locking feature
+// descriptor.
+//
+// Returns the 12 bytes that follow the descriptor header. The error is
+// always nil; it exists to implement encoding.BinaryMarshaler.
+//
+// MBRShadowing is written inverted, as the MBR Shadowing Not Supported bit
+// that version 2 of the descriptor defines, matching ReadLockingFeature.
+// Version 1 reserves that bit, so a version 1 descriptor needs
+// MBRShadowing set to encode a zero there.
+//
+// Ref: Core Spec §3.3.6.5, Table 43; Pyrite SSC v2.01 §3.1.1.3, Table 5.
+func (f *Locking) MarshalBinary() ([]byte, error) {
+	b := make([]byte, lockingDataSize)
+	b[0] = bit(f.LockingSupported, 0x01) |
+		bit(f.LockingEnabled, 0x02) |
+		bit(f.Locked, 0x04) |
+		bit(f.MediaEncryption, 0x08) |
+		bit(f.MBREnabled, 0x10) |
+		bit(f.MBRDone, 0x20) |
+		bit(!f.MBRShadowing, 0x40)
+	return b, nil
+}
