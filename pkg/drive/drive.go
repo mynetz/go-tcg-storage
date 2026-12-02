@@ -56,30 +56,22 @@ type Closer interface {
 	Close() error
 }
 
-// Returns a list of supported security protocols.
+// SecurityProtocols returns the security protocols the drive supports.
+//
+// Parameters:
+//   - d: the drive to ask.
+//
+// Returns the protocols in the order the drive lists them, the error of
+// the drive, or an error wrapping ErrInvalidSecurityProtocolList if the
+// response cannot be parsed.
+//
+// Ref: SPC-4 §7.7.1.3, Table 512.
 func SecurityProtocols(d DriveIntf) ([]SecurityProtocol, error) {
 	raw := make([]byte, 2048)
 	if err := d.IFRecv(SecurityProtocolInformation, 0, &raw); err != nil {
 		return nil, err
 	}
-	buf := bytes.NewBuffer(raw)
-	hdr := struct {
-		_      [6]byte
-		Length uint16
-	}{}
-	if err := binary.Read(buf, binary.BigEndian, &hdr); err != nil {
-		return nil, fmt.Errorf("failed to parse security protocol list header: %v", err)
-	}
-	i := hdr.Length
-	list := make([]uint8, i)
-	if err := binary.Read(buf, binary.BigEndian, list); err != nil {
-		return nil, fmt.Errorf("failed to read security protocol list: %v", err)
-	}
-	res := []SecurityProtocol{}
-	for _, i := range list {
-		res = append(res, SecurityProtocol(i))
-	}
-	return res, nil
+	return ParseSecurityProtocolList(raw)
 }
 
 // Returns the X.509 security certificate from the drive.

@@ -95,3 +95,35 @@ func TestParseSecurityProtocolListErrors(t *testing.T) {
 		})
 	}
 }
+
+// listDrive is a DriveIntf whose IFRecv returns a fixed response, filled
+// into the caller's buffer as real drives do.
+type listDrive struct {
+	resp []byte
+}
+
+func (d *listDrive) IFRecv(_ SecurityProtocol, _ uint16, data *[]byte) error {
+	copy(*data, d.resp)
+	return nil
+}
+
+func (d *listDrive) IFSend(SecurityProtocol, uint16, []byte) error { return nil }
+func (d *listDrive) Identify() (*Identity, error)                  { return nil, nil }
+func (d *listDrive) SerialNumber() ([]byte, error)                 { return nil, nil }
+func (d *listDrive) Close() error                                  { return nil }
+
+// TestSecurityProtocols asks a drive for its supported security protocols.
+//
+// Ref: SPC-4 §7.7.1.3, Table 512.
+func TestSecurityProtocols(t *testing.T) {
+	got, err := SecurityProtocols(&listDrive{resp: tcgProtocolList})
+	if err != nil {
+		t.Fatalf("SecurityProtocols: %v", err)
+	}
+	want := []SecurityProtocol{
+		SecurityProtocolInformation, SecurityProtocolTCGManagement, SecurityProtocolTCGTPer,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("SecurityProtocols = %v, want %v", got, want)
+	}
+}
