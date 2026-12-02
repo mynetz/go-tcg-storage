@@ -294,6 +294,9 @@ func payloadTypes() []payload {
 		new(StatusReply),
 		new(Hello),
 		new(HelloReply),
+		new(IFSend),
+		new(IFRecv),
+		new(IFRecvReply),
 	}
 }
 
@@ -306,6 +309,9 @@ func FuzzPayloads(f *testing.F) {
 	f.Add([]byte{})
 	f.Add(goldenHello)
 	f.Add(goldenHelloReply)
+	f.Add(goldenIFSend)
+	f.Add(goldenIFRecv)
+	f.Add(goldenIFRecvReply)
 	f.Fuzz(func(t *testing.T, b []byte) {
 		for i, p := range payloadTypes() {
 			if err := p.UnmarshalBinary(b); err != nil {
