@@ -27,11 +27,18 @@ type DeviceState struct {
 
 type Devices []DeviceState
 
-// main prints the identity and the Level 0 Discovery state of every block
-// device in the format the flags select.
+// main prints the identity and the Level 0 Discovery state of the devices
+// named on the command line, or of every block device, in the format the
+// flags select.
+//
+// A named device is opened as it is given, so it can be a device node or
+// the UNIX socket of a TPer emulator, which drive.Open also accepts.
 func main() {
 	flag.Usage = func() {
-		fmt.Printf("Usage of %s:\n", os.Args[0])
+		fmt.Printf("Usage: %s [flags] [device ...]\n", os.Args[0])
+		fmt.Println()
+		fmt.Println("Shows the devices given as device nodes or as UNIX sockets of TPer")
+		fmt.Println("emulators, or else every block device in /sys/class/block.")
 		fmt.Println()
 		flag.PrintDefaults()
 		fmt.Println()
@@ -45,10 +52,13 @@ func main() {
 	}
 	flag.Parse()
 
-	devices, err := blockDevices()
-	if err != nil {
-		log.Printf("Failed to enumerate block devices: %v", err)
-		return
+	devices := flag.Args()
+	var err error
+	if len(devices) == 0 {
+		if devices, err = blockDevices(); err != nil {
+			log.Printf("Failed to enumerate block devices: %v", err)
+			return
+		}
 	}
 
 	var state Devices
