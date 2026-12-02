@@ -105,3 +105,36 @@ func (f *PyriteV2) MarshalBinary() ([]byte, error) {
 	b[10] = f.BehaviorCPINSIDuponTPerRevert
 	return b, nil
 }
+
+// dataRemovalDataSize is the size of the feature dependent data of the
+// Supported Data Removal Mechanism feature descriptor.
+//
+// Ref: Pyrite SSC v2.01 §3.1.1.5, Table 7; Opal SSC v2.30 §3.1.1.6,
+// Table 8.
+const dataRemovalDataSize = 32
+
+// MarshalBinary encodes the feature dependent data of the Supported Data
+// Removal Mechanism feature descriptor.
+//
+// Returns the 32 bytes that follow the descriptor header. The error is
+// always nil; it exists to implement encoding.BinaryMarshaler.
+//
+// Bits of SupportedMechanisms and TimeInMinutes beyond the six defined
+// mechanisms are reserved and written as zero. OperationInterrupted
+// exists from version 2 of the descriptor on; for version 1 it must be
+// false.
+//
+// Ref: Pyrite SSC v2.01 §3.1.1.5, Table 7; Opal SSC v2.30 §3.1.1.6,
+// Table 8.
+func (f *DataRemoval) MarshalBinary() ([]byte, error) {
+	b := make([]byte, dataRemovalDataSize)
+	// Offsets are relative to byte 4 of the descriptor, which is reserved,
+	// like bytes 20 to 35.
+	b[1] = bit(f.OperationProcessing, 0x01) | bit(f.OperationInterrupted, 0x02)
+	b[2] = uint8(f.SupportedMechanisms & dataRemovalMechanismMask)
+	b[3] = uint8(f.TimeInMinutes & dataRemovalMechanismMask)
+	for i, t := range f.Times {
+		binary.BigEndian.PutUint16(b[4+2*i:], t)
+	}
+	return b, nil
+}
