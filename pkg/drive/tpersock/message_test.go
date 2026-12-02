@@ -297,13 +297,14 @@ func payloadTypes() []payload {
 		new(IFSend),
 		new(IFRecv),
 		new(IFRecvReply),
+		new(Snapshot),
 	}
 }
 
-// FuzzPayloads decodes arbitrary bytes as every payload type. A decoder
-// must never panic, and whatever it accepts must encode to the same
-// number of bytes and decode to the same value again; reserved fields may
-// change to zero.
+// FuzzPayloads decodes arbitrary bytes as every payload type, and reads
+// the generation of an event from them. A decoder must never panic, and
+// whatever it accepts must encode to the same number of bytes and decode
+// to the same value again; reserved fields may change to zero.
 func FuzzPayloads(f *testing.F) {
 	f.Add([]byte{0x04, 0x00, 0x00, 0x00})
 	f.Add([]byte{})
@@ -312,7 +313,11 @@ func FuzzPayloads(f *testing.F) {
 	f.Add(goldenIFSend)
 	f.Add(goldenIFRecv)
 	f.Add(goldenIFRecvReply)
+	f.Add(goldenSnapshot)
 	f.Fuzz(func(t *testing.T, b []byte) {
+		if _, err := Generation(b); (err == nil) != (len(b) >= generationSize) {
+			t.Errorf("Generation of %d bytes: error = %v", len(b), err)
+		}
 		for i, p := range payloadTypes() {
 			if err := p.UnmarshalBinary(b); err != nil {
 				continue
