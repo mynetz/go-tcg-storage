@@ -5,10 +5,12 @@
 package core
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core/feature"
+	"github.com/open-source-firmware/go-tcg-storage/pkg/drive"
 )
 
 // The captures below are Level 0 Discovery responses read from real drives,
@@ -229,5 +231,31 @@ func TestDiscovery0Captures(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestNewCoreFromDrive creates a Core for an open drive and checks that
+// Level 0 Discovery ran.
+//
+// Ref: Core Spec §3.3.6 "Level 0 Discovery".
+func TestNewCoreFromDrive(t *testing.T) {
+	d := &fakeDrive{recv: captureWDSN740}
+	c, err := NewCoreFromDrive(d)
+	if err != nil {
+		t.Fatalf("NewCoreFromDrive: %v", err)
+	}
+	if c.DriveIntf != drive.DriveIntf(d) {
+		t.Errorf("DriveIntf = %v, want the drive passed in", c.DriveIntf)
+	}
+	if c.PyriteV2 == nil || c.PyriteV2.BaseComID != 0x7FFE {
+		t.Errorf("PyriteV2 = %+v, want base ComID 0x7FFE", c.PyriteV2)
+	}
+}
+
+// TestNewCoreFromDriveNotSupported checks that a drive rejecting Level 0
+// Discovery yields ErrNotSupported.
+func TestNewCoreFromDriveNotSupported(t *testing.T) {
+	if _, err := NewCoreFromDrive(&fakeDrive{err: drive.ErrNotSupported}); !errors.Is(err, ErrNotSupported) {
+		t.Errorf("NewCoreFromDrive error = %v, want %v", err, ErrNotSupported)
 	}
 }

@@ -15,14 +15,45 @@ type Core struct {
 	DiskInfo
 }
 
+// NewCore opens a device and returns a Core for it.
+//
+// Parameters:
+//   - device: the path of the device, e.g. /dev/nvme0.
+//
+// Returns the Core once the drive is identified and Level 0 Discovery has
+// run, or the first error.
 func NewCore(device string) (*Core, error) {
 	d, err := drive.Open(device)
 	if err != nil {
 		return nil, fmt.Errorf("open device %s failed: %v", device, err)
 	}
+	return newCore(d, "device "+device)
+}
+
+// NewCoreFromDrive returns a Core for a drive that is already open, such as
+// a drive with a custom transport or a simulated drive.
+//
+// Parameters:
+//   - d: the drive. On success the Core owns it and Core.Close closes it;
+//     on failure it stays with the caller.
+//
+// Returns the Core once the drive is identified and Level 0 Discovery has
+// run, or the first error.
+func NewCoreFromDrive(d drive.DriveIntf) (*Core, error) {
+	return newCore(d, "drive")
+}
+
+// newCore identifies a drive, runs Level 0 Discovery and returns a Core.
+//
+// Parameters:
+//   - d: the open drive.
+//   - name: names the drive in error messages, e.g. "device /dev/nvme0".
+//
+// Returns the Core, or the first error.
+func newCore(d drive.DriveIntf, name string) (*Core, error) {
 	ident, err := d.Identify()
 	if err != nil {
-		return nil, fmt.Errorf("identify device %s failed: %v", device, err)
+		return nil, fmt.Errorf("identify %s failed: %v", name, err)
 	}
 	c := &Core{
 		DriveIntf: d,
