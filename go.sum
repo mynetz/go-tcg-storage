@@ -18,8 +18,8 @@ github.com/hexops/gotextdiff v1.0.3 h1:gitA9+qJrrTCsiCl7+kh75nPqQt1cx4ZkudSTLoUq
 github.com/hexops/gotextdiff v1.0.3/go.mod h1:pSWU5MAI3yDq+fZBTazCSJysOMbxWL1BSow5/V2vxeg=
 github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 h1:C3w9PqII01/Oq1c1nUAm88MOHcQC9l5mIlSMApZMrHA=
 github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822/go.mod h1:+n7T8mK8HuQTcFwEeznm/DIxMOiR9yIdICNftLE1DvQ=
-github.com/mynetz/tcg-storage-simulator v0.0.0-20261202152249-19cbc3186ce3 h1:o3Le7h2uvdVtUmkpAadW1vcQNJGbqC/S5XAMDL2ETc8=
-github.com/mynetz/tcg-storage-simulator v0.0.0-20261202152249-19cbc3186ce3/go.mod h1:aIv6ALDNt3KsBEAvbTQeq84yqlz4BF87kv5YOjx52xE=
+github.com/mynetz/tcg-storage-simulator v0.0.0-20261202213159-0fa2baa2a49a h1:71wDG7Xaxqcq1Hgk7KQGGVg3HmZhSwh6tT49wYJufFQ=
+github.com/mynetz/tcg-storage-simulator v0.0.0-20261202213159-0fa2baa2a49a/go.mod h1:8Ar17ju/hbEgAlLOar+rDVvGU2dP7I03v2Dd2Wegzb4=
 github.com/prometheus/client_golang v1.24.1 h1:JnJkREXzWxUdCuPFpIWZiPispT9xVV59uiuyR2bPlnU=
 github.com/prometheus/client_golang v1.24.1/go.mod h1:F+oSRECHg4sse5ucfYpYDeIv/hu68Zo0uoHKetWnzcE=
 github.com/prometheus/client_model v0.6.2 h1:oBsgwpGs7iVziMvrGhE53c/GrLUsZdHnqNwqPLxwZyk=
