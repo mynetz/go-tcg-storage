@@ -27,6 +27,8 @@ type DeviceState struct {
 
 type Devices []DeviceState
 
+// main prints the identity and the Level 0 Discovery state of every block
+// device in the format the flags select.
 func main() {
 	flag.Usage = func() {
 		fmt.Printf("Usage of %s:\n", os.Args[0])
@@ -43,7 +45,7 @@ func main() {
 	}
 	flag.Parse()
 
-	sysblk, err := os.ReadDir("/sys/class/block/")
+	devices, err := blockDevices()
 	if err != nil {
 		log.Printf("Failed to enumerate block devices: %v", err)
 		return
@@ -51,17 +53,7 @@ func main() {
 
 	var state Devices
 
-	for _, fi := range sysblk {
-		devname := fi.Name()
-		if _, err := os.Stat(filepath.Join("/sys/class/block", devname, "device")); os.IsNotExist(err) {
-			continue
-		}
-		devpath := filepath.Join("/dev", devname)
-		if _, err := os.Stat(devpath); os.IsNotExist(err) {
-			log.Printf("Failed to find device node %s", devpath)
-			continue
-		}
-
+	for _, devpath := range devices {
 		core, err := core.NewCore(devpath)
 		if err != nil {
 			log.Printf("drive.Open(%s): %v", devpath, err)
@@ -95,6 +87,33 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+}
+
+// blockDevices finds the block devices to read.
+//
+// Returns the device nodes of the block devices in /sys/class/block that
+// have a device link, which partitions lack, or the error of reading
+// /sys/class/block. A block device without a node in /dev is logged and
+// skipped.
+func blockDevices() ([]string, error) {
+	sysblk, err := os.ReadDir("/sys/class/block/")
+	if err != nil {
+		return nil, err
+	}
+	var devices []string
+	for _, fi := range sysblk {
+		devname := fi.Name()
+		if _, err := os.Stat(filepath.Join("/sys/class/block", devname, "device")); os.IsNotExist(err) {
+			continue
+		}
+		devpath := filepath.Join("/dev", devname)
+		if _, err := os.Stat(devpath); os.IsNotExist(err) {
+			log.Printf("Failed to find device node %s", devpath)
+			continue
+		}
+		devices = append(devices, devpath)
+	}
+	return devices, nil
 }
 
 func outputJSON(state Devices) error {
