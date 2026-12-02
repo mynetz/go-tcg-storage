@@ -27,9 +27,18 @@ type DeviceState struct {
 
 type Devices []DeviceState
 
+// main prints the identity and the Level 0 Discovery state of the devices
+// named on the command line, or of every block device, in the format the
+// flags select.
+//
+// A named device is opened as it is given, so it can be a device node or
+// the UNIX socket of a TPer emulator, which drive.Open also accepts.
 func main() {
 	flag.Usage = func() {
-		fmt.Printf("Usage of %s:\n", os.Args[0])
+		fmt.Printf("Usage: %s [flags] [device ...]\n", os.Args[0])
+		fmt.Println()
+		fmt.Println("Shows the devices given as device nodes or as UNIX sockets of TPer")
+		fmt.Println("emulators, or else every block device in /sys/class/block.")
 		fmt.Println()
 		flag.PrintDefaults()
 		fmt.Println()
@@ -43,25 +52,18 @@ func main() {
 	}
 	flag.Parse()
 
-	sysblk, err := os.ReadDir("/sys/class/block/")
-	if err != nil {
-		log.Printf("Failed to enumerate block devices: %v", err)
-		return
+	devices := flag.Args()
+	var err error
+	if len(devices) == 0 {
+		if devices, err = blockDevices(); err != nil {
+			log.Printf("Failed to enumerate block devices: %v", err)
+			return
+		}
 	}
 
 	var state Devices
 
-	for _, fi := range sysblk {
-		devname := fi.Name()
-		if _, err := os.Stat(filepath.Join("/sys/class/block", devname, "device")); os.IsNotExist(err) {
-			continue
-		}
-		devpath := filepath.Join("/dev", devname)
-		if _, err := os.Stat(devpath); os.IsNotExist(err) {
-			log.Printf("Failed to find device node %s", devpath)
-			continue
-		}
-
+	for _, devpath := range devices {
 		core, err := core.NewCore(devpath)
 		if err != nil {
 			log.Printf("drive.Open(%s): %v", devpath, err)
@@ -95,6 +97,33 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+}
+
+// blockDevices finds the block devices to read.
+//
+// Returns the device nodes of the block devices in /sys/class/block that
+// have a device link, which partitions lack, or the error of reading
+// /sys/class/block. A block device without a node in /dev is logged and
+// skipped.
+func blockDevices() ([]string, error) {
+	sysblk, err := os.ReadDir("/sys/class/block/")
+	if err != nil {
+		return nil, err
+	}
+	var devices []string
+	for _, fi := range sysblk {
+		devname := fi.Name()
+		if _, err := os.Stat(filepath.Join("/sys/class/block", devname, "device")); os.IsNotExist(err) {
+			continue
+		}
+		devpath := filepath.Join("/dev", devname)
+		if _, err := os.Stat(devpath); os.IsNotExist(err) {
+			log.Printf("Failed to find device node %s", devpath)
+			continue
+		}
+		devices = append(devices, devpath)
+	}
+	return devices, nil
 }
 
 func outputJSON(state Devices) error {

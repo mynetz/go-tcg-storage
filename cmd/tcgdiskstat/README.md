@@ -13,6 +13,13 @@ DEVICE         MODEL                    SERIAL                 FIRMWARE   PROTOC
 /dev/nvme0n1   Sabrent Rocket 4.0 2TB   A0D6070C1EA788206263   RKT401.3   NVMe       Pyrite 1   lP
 ```
 
+Name devices to show only those. A device can also be the UNIX socket of a
+TPer emulator:
+
+```
+$ tcgdiskstat /dev/nvme0n1 /run/tper/nvme0.sock
+```
+
 You can also use the JSON output together with example `jq`:
 
 ```
