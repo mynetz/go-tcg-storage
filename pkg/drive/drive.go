@@ -42,8 +42,37 @@ type DriveIntf interface {
 	Closer
 }
 
+// SendReceive runs the IF-SEND and IF-RECV commands of a drive. The
+// interface carries them in its security protocol commands: SCSI SECURITY
+// PROTOCOL OUT and IN, ATA TRUSTED SEND and RECEIVE, NVMe Security Send
+// and Receive.
+//
+// Ref: Core Spec §3.3.1; SIIS v1.20 §4.3, §5.3, §6.3.
 type SendReceive interface {
+	// IFRecv runs one IF-RECV command.
+	//
+	// Parameters:
+	//   - proto: the security protocol.
+	//   - sps: the SP Specific field; the ComID for TCG protocols.
+	//   - data: the receive buffer; len(*data) is the allocation length.
+	//
+	// Returns nil once the response is in the buffer, ErrNotSupported
+	// if the drive rejects the command, e.g. for an unsupported
+	// security protocol, or another error.
+	//
+	// Implementations write the response into the array that *data
+	// refers to and never point *data at another array: callers such
+	// as HandleComIDRequest keep reading the array they passed in.
 	IFRecv(proto SecurityProtocol, sps uint16, data *[]byte) error
+	// IFSend runs one IF-SEND command.
+	//
+	// Parameters:
+	//   - proto: the security protocol.
+	//   - sps: the SP Specific field; the ComID for TCG protocols.
+	//   - data: the payload; len(data) is the transfer length.
+	//
+	// Returns nil once the drive accepted the payload, ErrNotSupported
+	// if the drive rejects the command, or another error.
 	IFSend(proto SecurityProtocol, sps uint16, data []byte) error
 }
 
