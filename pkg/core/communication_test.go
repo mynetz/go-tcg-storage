@@ -16,11 +16,15 @@ import (
 )
 
 // fakeDrive implements drive.DriveIntf with a canned IFRecv response or
-// error. Only IFRecv carries behaviour; the remaining methods exist purely
+// error, and records the last IFSend. The remaining methods exist purely
 // to satisfy the interface.
 type fakeDrive struct {
 	recv []byte
 	err  error
+
+	sentProto drive.SecurityProtocol
+	sentSPS   uint16
+	sent      []byte
 }
 
 func (f *fakeDrive) IFRecv(_ drive.SecurityProtocol, _ uint16, data *[]byte) error {
@@ -33,10 +37,56 @@ func (f *fakeDrive) IFRecv(_ drive.SecurityProtocol, _ uint16, data *[]byte) err
 	return nil
 }
 
-func (f *fakeDrive) IFSend(drive.SecurityProtocol, uint16, []byte) error { return nil }
-func (f *fakeDrive) Identify() (*drive.Identity, error)                  { return nil, nil }
-func (f *fakeDrive) SerialNumber() ([]byte, error)                       { return nil, nil }
-func (f *fakeDrive) Close() error                                        { return nil }
+func (f *fakeDrive) IFSend(proto drive.SecurityProtocol, sps uint16, data []byte) error {
+	f.sentProto, f.sentSPS, f.sent = proto, sps, bytes.Clone(data)
+	return nil
+}
+func (f *fakeDrive) Identify() (*drive.Identity, error) { return nil, nil }
+func (f *fakeDrive) SerialNumber() ([]byte, error)      { return nil, nil }
+func (f *fakeDrive) Close() error                       { return nil }
+
+// TestSend pins the ComPacket that Send builds for a session, written by
+// hand from the Core Spec: one Packet with the session numbers, one Data
+// SubPacket with its pad, and zeros up to 512 bytes. Sequence numbers are
+// not negotiated, so SeqNumber is zero.
+//
+// Ref: Core Spec §3.2.3.2, Table 17; §3.2.3.3, Table 18; §3.2.3.4.1,
+// Table 20; §5.2.2.4.1.9.
+func TestSend(t *testing.T) {
+	d := &fakeDrive{}
+	c := NewPlainCommunication(d, InitialHostProperties, InitialTPerProperties)
+	ses := &Session{ComID: 0x0001_07FE, TSN: 0x1001, HSN: 0x0105}
+	if err := c.Send(ses, []byte{0xF8, 0xA0, 0xF0, 0xF1, 0xF9}); err != nil {
+		t.Fatalf("Send error = %v", err)
+	}
+	want := []byte{
+		0x00, 0x00, 0x00, 0x00, // ComPacket: Reserved
+		0x07, 0xFE, // ComID
+		0x00, 0x01, // ComID Extension
+		0x00, 0x00, 0x00, 0x00, // OutstandingData
+		0x00, 0x00, 0x00, 0x00, // MinTransfer
+		0x00, 0x00, 0x00, 0x2C, // Length: 24 + 20
+		0x00, 0x00, 0x10, 0x01, // Packet: TSN
+		0x00, 0x00, 0x01, 0x05, // HSN
+		0x00, 0x00, 0x00, 0x00, // SeqNumber
+		0x00, 0x00, // Reserved
+		0x00, 0x00, // AckType
+		0x00, 0x00, 0x00, 0x00, // Acknowledgement
+		0x00, 0x00, 0x00, 0x14, // Length: 12 + 5 + 3
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // SubPacket: Reserved
+		0x00, 0x00, // Kind: Data
+		0x00, 0x00, 0x00, 0x05, // Length
+		0xF8, 0xA0, 0xF0, 0xF1, 0xF9, // Data
+		0x00, 0x00, 0x00, // Pad
+	}
+	want = append(want, make([]byte, 512-len(want))...)
+	if d.sentProto != drive.SecurityProtocolTCGManagement || d.sentSPS != 0x07FE {
+		t.Errorf("IFSend on protocol %v, ComID 0x%04x; want %v, 0x07FE", d.sentProto, d.sentSPS, drive.SecurityProtocolTCGManagement)
+	}
+	if !bytes.Equal(d.sent, want) {
+		t.Errorf("IFSend data =\n% x\nwant\n% x", d.sent, want)
+	}
+}
 
 // buildWire encodes a full ComPacket/Packet/SubPacket header stack followed
 // by an optional payload. Length fields are written verbatim so the test
