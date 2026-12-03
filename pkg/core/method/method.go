@@ -249,12 +249,31 @@ func (m *MethodCall) RawByte(b []byte) {
 
 // Marshal the complete method call to the data stream representation
 func (m *MethodCall) MarshalBinary() ([]byte, error) {
+	return m.MarshalBinaryWithStatus(StatusSuccess)
+}
+
+// MarshalBinaryWithStatus marshals the complete method call with a status
+// list that starts with the given status.
+//
+// Parameters:
+//   - status: the first value of the status list.
+//
+// Returns the data stream of the call, or ErrMethodListUnbalanced if a
+// list or optional parameter of the call is still open.
+//
+// A host calls a method with SUCCESS, as MarshalBinary does, or with
+// another status to abort it (Core Spec §3.2.4.2). A TPer answers a
+// Session Manager method with a call of its own, which carries the status
+// of the method (Core Spec §5.2.1).
+//
+// Ref: Core Spec §3.2.4.2 "Method Encoding".
+func (m *MethodCall) MarshalBinaryWithStatus(status Status) ([]byte, error) {
 	mn := *m
 	mn.EndList() // End argument list
 	// Finish method call
 	mn.buf.Write(stream.Token(stream.EndOfData))
 	mn.StartList() // Status code list
-	mn.buf.Write(stream.UInt(MethodStatusSuccess))
+	mn.buf.Write(stream.UInt(uint(status)))
 	mn.buf.Write(stream.UInt(0)) // Reserved
 	mn.buf.Write(stream.UInt(0)) // Reserved
 	mn.EndList()
