@@ -75,19 +75,35 @@
 //
 // # Status codes
 //
-//	Value  Name            Meaning
-//	0      SUCCESS         the request was processed
-//	1      PROTOCOL_ERROR  the request was malformed
-//	2      UNSUPPORTED     the message type, security protocol or reset type is not supported
-//	3      INVALID         a field of the request is invalid
-//	4      INCOMPATIBLE    HELLO only: the version or features are not compatible
-//	5      INTERNAL_ERROR  the back end failed to process the request
+//	Value  Name                     Meaning
+//	0      SUCCESS                  the request was processed
+//	1      PROTOCOL_ERROR           the request was malformed
+//	2      UNSUPPORTED              the message type, security protocol or reset type is not supported
+//	3      INVALID                  a field of the request is invalid
+//	4      INCOMPATIBLE             HELLO only: the version or features are not compatible
+//	5      INTERNAL_ERROR           the back end failed to process the request
+//	6      SYNC_VIOLATION           IF_SEND only: the command violates the synchronous protocol
+//	7      INVALID_TRANSFER_LENGTH  IF_SEND only: the transfer length is invalid for the command
 //
 // For IF_SEND and IF_RECV, SUCCESS says nothing about the result of a TCG
-// method, which travels inside the security protocol data. An NVMe front
-// end completes the forwarded command with Successful Completion for
-// SUCCESS, with Invalid Field in Command and the Do Not Retry bit for
-// UNSUPPORTED and INVALID, and with Internal Error for every other status.
+// method, which travels inside the security protocol data. The other
+// statuses of these replies stand for the TPer Error IDs that SIIS v1.20
+// defines for every storage interface:
+//
+//	Status                   TPer Error ID
+//	UNSUPPORTED              Invalid Security Protocol ID parameter
+//	INVALID                  Other Invalid Command Parameter
+//	INVALID_TRANSFER_LENGTH  Invalid Transfer Length parameter on IF-SEND
+//	SYNC_VIOLATION           Synchronous Protocol Violation
+//
+// A front end reports them as SIIS defines for its interface (Tables 14,
+// 18, 19, 25, 33, 37 and 44), so the back end needs to know nothing about
+// the interface. Some interfaces report several of them alike, others
+// tell all of them apart. An NVMe front end completes the forwarded
+// command with Successful Completion for SUCCESS; with Invalid Field in
+// Command for UNSUPPORTED, INVALID and INVALID_TRANSFER_LENGTH, and with
+// Command Sequence Error for SYNC_VIOLATION, each with the Do Not Retry
+// bit (Table 25); and with Internal Error for every other status.
 //
 // # Connection
 //

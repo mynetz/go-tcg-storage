@@ -244,7 +244,9 @@ func TestStrings(t *testing.T) {
 		{StatusInvalid.String(), "INVALID"},
 		{StatusIncompatible.String(), "INCOMPATIBLE"},
 		{StatusInternalError.String(), "INTERNAL_ERROR"},
-		{Status(6).String(), "status 6"},
+		{StatusSyncViolation.String(), "SYNC_VIOLATION"},
+		{StatusInvalidTransferLength.String(), "INVALID_TRANSFER_LENGTH"},
+		{Status(8).String(), "status 8"},
 		{(&StatusError{Type: TypeIFRecv, Status: StatusInternalError}).Error(),
 			"TPer socket: IF_RECV request failed with status INTERNAL_ERROR"},
 	}
