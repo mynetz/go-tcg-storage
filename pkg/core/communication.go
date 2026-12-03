@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/open-source-firmware/go-tcg-storage/pkg/core/packet"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/drive"
 )
 
@@ -70,60 +71,43 @@ func (c *plainCom) Send(ses *Session, data []byte) error {
 	// Maybe add a "fragment" flag to reject too large Sends when synchronous?
 	// TODO: Implement fragmentation
 
-	subpkt := bytes.Buffer{}
-	spkthdr := subPacketHeader{
-		Kind:   0, // Data
-		Length: uint32(len(data)),
-	}
-	if err := binary.Write(&subpkt, binary.BigEndian, &spkthdr); err != nil {
+	subpkt, err := packet.SubPacket{Kind: packet.KindData, Data: data}.MarshalBinary()
+	if err != nil {
 		return err
 	}
-	subpkt.Write(data)
-	if (len(data) % 4) > 0 {
-		pad := 4 - (len(data) % 4)
-		subpkt.Write(make([]byte, pad))
-	}
 
-	pkt := bytes.Buffer{}
-	if uint(pkt.Len()) > c.tp.MaxPacketSize {
-		return ErrTooLargePacket
+	seq := uint32(ses.SeqLastXmit + 1)
+	if !c.tp.SequenceNumbers || !c.hp.SequenceNumbers {
+		seq = 0
 	}
-	pkthdr := packetHeader{
+	pkt, err := packet.Packet{
 		TSN:       uint32(ses.TSN),
 		HSN:       uint32(ses.HSN),
-		SeqNumber: uint32(ses.SeqLastXmit + 1),
-		AckType:   0, /* TODO */
-		Length:    uint32(subpkt.Len()),
-	}
-	if !c.tp.SequenceNumbers || !c.hp.SequenceNumbers {
-		pkthdr.SeqNumber = 0
-	}
-	if err := binary.Write(&pkt, binary.BigEndian, &pkthdr); err != nil {
+		SeqNumber: seq,
+		AckType:   packet.AckTypeNone, /* TODO */
+		Payload:   subpkt,
+	}.MarshalBinary()
+	if err != nil {
 		return err
 	}
-	pkt.Write(subpkt.Bytes())
 
-	compkt := bytes.Buffer{}
-	compkthdr := comPacketHeader{
-		ComID:           uint16(ses.ComID & 0xffff),
-		ComIDExt:        uint16((ses.ComID & 0xffff0000) >> 16),
-		OutstandingData: 0, /* Reserved */
-		MinTransfer:     0, /* Reserved */
-		Length:          uint32(pkt.Len()),
-	}
-	if err := binary.Write(&compkt, binary.BigEndian, &compkthdr); err != nil {
+	compkt, err := packet.ComPacket{
+		ComID:          uint16(ses.ComID & 0xffff),
+		ComIDExtension: uint16((ses.ComID & 0xffff0000) >> 16),
+		Payload:        pkt,
+	}.MarshalBinary()
+	if err != nil {
 		return err
 	}
-	compkt.Write(pkt.Bytes())
-	if uint(compkt.Len()) > c.tp.MaxComPacketSize {
+	if uint(len(compkt)) > c.tp.MaxComPacketSize {
 		return ErrTooLargeComPacket
 	}
 	if c.tp.SequenceNumbers && c.hp.SequenceNumbers {
 		ses.SeqLastXmit += 1
 	}
 	// Extend buffer to be aligned to 512 byte pages which some drives like
-	compkt.Write(make([]byte, 512-(compkt.Len()%512)))
-	return c.d.IFSend(drive.SecurityProtocolTCGManagement, uint16(ses.ComID), compkt.Bytes())
+	compkt = append(compkt, make([]byte, 512-(len(compkt)%512))...)
+	return c.d.IFSend(drive.SecurityProtocolTCGManagement, uint16(ses.ComID), compkt)
 }
 
 func (c *plainCom) Receive(ses *Session) ([]byte, error) {
