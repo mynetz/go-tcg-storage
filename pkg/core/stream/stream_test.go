@@ -10,6 +10,8 @@ import (
 	"bytes"
 	"encoding/hex"
 	"errors"
+	"math"
+	"math/bits"
 	"reflect"
 	"strings"
 	"testing"
@@ -57,6 +59,37 @@ func TestUInt(t *testing.T) {
 			got := UInt(tc.data)
 			if !reflect.DeepEqual(got, tc.want) {
 				t.Errorf("UInt(%v) = %v; want %v", tc.data, got, tc.want)
+			}
+		})
+	}
+}
+
+// TestUInt64 encodes values above 32 bits, which UInt truncated before,
+// as short atoms of 8 bytes, and decodes them again.
+//
+// Ref: Core Spec §3.2.2.3.1.2, Tables 07 and 08.
+func TestUInt64(t *testing.T) {
+	if bits.UintSize < 64 {
+		t.Skip("uint has 32 bits")
+	}
+	testCases := []struct {
+		name string
+		data uint64
+		want string
+	}{
+		{"MaxUint32", math.MaxUint32, "84 FF FF FF FF"},
+		{"MaxUint32+1", math.MaxUint32 + 1, "88 00 00 00 01 00 00 00 00"},
+		{"MaxUint64", math.MaxUint64, "88 FF FF FF FF FF FF FF FF"},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			want, _ := hex.DecodeString(strings.ReplaceAll(tc.want, " ", ""))
+			got := UInt(uint(tc.data))
+			if !bytes.Equal(got, want) {
+				t.Errorf("UInt(%d) = % x; want % x", tc.data, got, want)
+			}
+			if l, err := Decode(got); err != nil || !reflect.DeepEqual(l, List{uint(tc.data)}) {
+				t.Errorf("Decode(% x) = %v, %v; want %v", got, l, err, List{uint(tc.data)})
 			}
 		})
 	}

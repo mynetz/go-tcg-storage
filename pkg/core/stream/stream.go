@@ -10,6 +10,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"math"
 )
 
 type TokenType uint8
@@ -75,6 +76,19 @@ func Token(tok TokenType) []byte {
 	return []byte{byte(tok)}
 }
 
+// UInt encodes an unsigned integer as a tiny atom, or as a short atom of
+// 2, 4 or 8 bytes.
+//
+// Parameters:
+//   - val: the integer.
+//
+// Returns the encoded atom.
+//
+// Values above 32 bits take 8 bytes, as sedutil encodes them; the
+// smaller widths stay as they were, so the bytes sent to drives do not
+// change.
+//
+// Ref: Core Spec §3.2.2.3.1.1, Table 05; §3.2.2.3.1.2, Table 07.
 func UInt(val uint) []byte {
 	if val < 64 {
 		return []byte{uint8(val)}
@@ -85,9 +99,15 @@ func UInt(val uint) []byte {
 		binary.BigEndian.PutUint16(x[1:], uint16(val))
 		return x
 	}
-	x := make([]byte, 5)
-	x[0] = 0x84
-	binary.BigEndian.PutUint32(x[1:], uint32(val))
+	if uint64(val) <= math.MaxUint32 {
+		x := make([]byte, 5)
+		x[0] = 0x84
+		binary.BigEndian.PutUint32(x[1:], uint32(val))
+		return x
+	}
+	x := make([]byte, 9)
+	x[0] = 0x88
+	binary.BigEndian.PutUint64(x[1:], uint64(val))
 	return x
 }
 
