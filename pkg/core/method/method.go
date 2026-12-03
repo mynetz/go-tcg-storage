@@ -9,6 +9,7 @@ package method
 import (
 	"bytes"
 	"errors"
+	"fmt"
 
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core/stream"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core/uid"
@@ -58,6 +59,79 @@ var (
 	ErrMethodStatusInvalidParameter    = MethodStatusCodeMap[0x0C]
 	ErrMethodStatusAuthorityLockedOut  = MethodStatusCodeMap[0x12]
 )
+
+// Status is a method status code: the first value of the status list that
+// ends the response to a method.
+//
+// Ref: Core Spec §5.1.5, Table 166.
+type Status uint
+
+const (
+	StatusSuccess             Status = 0x00 // Ref: Core Spec §5.1.5.1, Table 166 "SUCCESS"
+	StatusNotAuthorized       Status = 0x01 // Ref: Core Spec §5.1.5.2, Table 166 "NOT_AUTHORIZED"
+	StatusSPBusy              Status = 0x03 // Ref: Core Spec §5.1.5.3, Table 166 "SP_BUSY"
+	StatusSPFailed            Status = 0x04 // Ref: Core Spec §5.1.5.4, Table 166 "SP_FAILED"
+	StatusSPDisabled          Status = 0x05 // Ref: Core Spec §5.1.5.5, Table 166 "SP_DISABLED"
+	StatusSPFrozen            Status = 0x06 // Ref: Core Spec §5.1.5.6, Table 166 "SP_FROZEN"
+	StatusNoSessionsAvailable Status = 0x07 // Ref: Core Spec §5.1.5.7, Table 166 "NO_SESSIONS_AVAILABLE"
+	StatusUniquenessConflict  Status = 0x08 // Ref: Core Spec §5.1.5.8, Table 166 "UNIQUENESS_CONFLICT"
+	StatusInsufficientSpace   Status = 0x09 // Ref: Core Spec §5.1.5.9, Table 166 "INSUFFICIENT_SPACE"
+	StatusInsufficientRows    Status = 0x0A // Ref: Core Spec §5.1.5.10, Table 166 "INSUFFICIENT_ROWS"
+	StatusInvalidParameter    Status = 0x0C // Ref: Core Spec §5.1.5.11, Table 166 "INVALID_PARAMETER"
+	StatusTPerMalfunction     Status = 0x0F // Ref: Core Spec §5.1.5.12, Table 166 "TPER_MALFUNCTION"
+	StatusTransactionFailure  Status = 0x10 // Ref: Core Spec §5.1.5.13, Table 166 "TRANSACTION_FAILURE"
+	StatusResponseOverflow    Status = 0x11 // Ref: Core Spec §5.1.5.14, Table 166 "RESPONSE_OVERFLOW"
+	StatusAuthorityLockedOut  Status = 0x12 // Ref: Core Spec §5.1.5.15, Table 166 "AUTHORITY_LOCKED_OUT"
+	StatusFail                Status = 0x3F // Ref: Core Spec §5.1.5.16, Table 166 "FAIL"
+)
+
+// String returns the name of the status code.
+//
+// Returns the name that Table 166 gives the code, OBSOLETE for the codes
+// it retires (0x02, 0x0D and 0x0E), or the code in hex for any other
+// value.
+//
+// Ref: Core Spec §5.1.5, Table 166.
+func (s Status) String() string {
+	switch s {
+	case StatusSuccess:
+		return "SUCCESS"
+	case StatusNotAuthorized:
+		return "NOT_AUTHORIZED"
+	case StatusSPBusy:
+		return "SP_BUSY"
+	case StatusSPFailed:
+		return "SP_FAILED"
+	case StatusSPDisabled:
+		return "SP_DISABLED"
+	case StatusSPFrozen:
+		return "SP_FROZEN"
+	case StatusNoSessionsAvailable:
+		return "NO_SESSIONS_AVAILABLE"
+	case StatusUniquenessConflict:
+		return "UNIQUENESS_CONFLICT"
+	case StatusInsufficientSpace:
+		return "INSUFFICIENT_SPACE"
+	case StatusInsufficientRows:
+		return "INSUFFICIENT_ROWS"
+	case StatusInvalidParameter:
+		return "INVALID_PARAMETER"
+	case StatusTPerMalfunction:
+		return "TPER_MALFUNCTION"
+	case StatusTransactionFailure:
+		return "TRANSACTION_FAILURE"
+	case StatusResponseOverflow:
+		return "RESPONSE_OVERFLOW"
+	case StatusAuthorityLockedOut:
+		return "AUTHORITY_LOCKED_OUT"
+	case StatusFail:
+		return "FAIL"
+	case 0x02, 0x0D, 0x0E:
+		return "OBSOLETE"
+	default:
+		return fmt.Sprintf("status 0x%02x", uint(s))
+	}
+}
 
 type Call interface {
 	MarshalBinary() ([]byte, error)
