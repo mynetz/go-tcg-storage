@@ -12,6 +12,16 @@ import (
 	"github.com/open-source-firmware/go-tcg-storage/pkg/drive"
 )
 
+// value returns the value that p points to, or nil if p is nil, so that a
+// failure message shows an optional property's value rather than its
+// address.
+func value[T any](p *T) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
 // TestDiscovery0Simulator runs Level 0 Discovery against a simulated
 // Pyrite SSC 2.01 drive and checks for the feature descriptors that SSC
 // requires.
@@ -62,5 +72,42 @@ func TestComIDManagementSimulator(t *testing.T) {
 	}
 	if comID, _, err := core.FindComID(c, c.Level0Discovery); err != nil || comID != base {
 		t.Errorf("FindComID = 0x%04x, %v, want 0x%04x", comID, err, base)
+	}
+}
+
+// TestControlSessionSimulator opens a control session on the ComID that
+// FindComID selects on a simulated Pyrite SSC 2.01 drive: NewControlSession
+// resets the stack of the ComID and exchanges the Properties. The drive
+// reports the smallest buffer that Pyrite allows, at least as much for its
+// responses and at least one session, and takes the host's buffer of
+// 1 MiB as offered.
+//
+// Ref: Core Spec §5.2.2.1 to §5.2.2.4; Pyrite SSC v2.01 §4.1.1.1,
+// Table 15.
+func TestControlSessionSimulator(t *testing.T) {
+	c, err := core.NewCoreFromDrive(testhelper.Open(t))
+	if err != nil {
+		t.Fatalf("NewCoreFromDrive: %v", err)
+	}
+	comID, _, err := core.FindComID(c, c.Level0Discovery)
+	if err != nil {
+		t.Fatalf("FindComID: %v", err)
+	}
+	cs, err := core.NewControlSession(c, c.Level0Discovery, core.WithComID(comID))
+	if err != nil {
+		t.Fatalf("NewControlSession: %v", err)
+	}
+	tp, hp := cs.TPerProperties, cs.HostProperties
+	if tp.MaxComPacketSize != 2048 || tp.MaxPacketSize != 2028 || tp.MaxIndTokenSize != 1992 {
+		t.Errorf("TPer buffer sizes = %d, %d, %d; want 2048, 2028, 1992", tp.MaxComPacketSize, tp.MaxPacketSize, tp.MaxIndTokenSize)
+	}
+	if tp.MaxResponseComPacketSize == nil || *tp.MaxResponseComPacketSize < 2048 {
+		t.Errorf("TPer MaxResponseComPacketSize = %v, want at least 2048", value(tp.MaxResponseComPacketSize))
+	}
+	if tp.MaxSessions == nil || *tp.MaxSessions < 1 {
+		t.Errorf("TPer MaxSessions = %v, want at least 1", value(tp.MaxSessions))
+	}
+	if hp.MaxComPacketSize != 1048576 || hp.MaxPacketSize != 1048556 || hp.MaxIndTokenSize != 1048520 {
+		t.Errorf("host buffer sizes = %d, %d, %d; want 1048576, 1048556, 1048520", hp.MaxComPacketSize, hp.MaxPacketSize, hp.MaxIndTokenSize)
 	}
 }
