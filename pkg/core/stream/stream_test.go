@@ -110,8 +110,10 @@ func TestDecode(t *testing.T) {
 			List{[]byte{0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08}}, nil},
 		{"Long byte", "E2 00 00 04 01 02 03 04", List{[]byte{0x01, 0x02, 0x03, 0x04}}, nil},
 		{"EmptyAtom", "FF", List{}, nil},
-		{"ErrMediumIntegerNotImplemented", "C0 00", nil, ErrMediumIntegerNotImplemented},
-		{"ErrLongIntegerNotImplemented", "E0 00 00 00", nil, ErrLongIntegerNotImplemented},
+		{"Medium uint", "C0 01 05", List{uint(5)}, nil},
+		{"Long uint", "E0 00 00 02 01 00", List{uint(256)}, nil},
+		{"Tiny int", "7F", List{int(-1)}, nil},
+		{"Short int", "91 FE", List{int(-2)}, nil},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -134,7 +136,8 @@ func TestDecodeLists(t *testing.T) {
 		{"Empty list", "F0 F1", List{List{}}, nil},
 		{"One element", "F0 F8 F1", List{List{Call}}, nil},
 		{"Two nested element", "F0 F0 F8 F8 F1 F1", List{List{List{Call, Call}}}, nil},
-		{"Broken StartList", "F0 C0 00", nil, ErrMediumIntegerNotImplemented},
+		{"Unterminated list", "F0 F8", nil, ErrUnbalancedList},
+		{"Empty atoms in a list", "F0 FF 01 FF F1", List{List{uint(1)}}, nil},
 	}
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -145,6 +148,77 @@ func TestDecodeLists(t *testing.T) {
 		})
 	}
 
+}
+
+// TestDecodeInvalid checks that Decode reports malformed streams as a
+// *SyntaxError instead of panicking, as it did for truncated atoms.
+//
+// Ref: Core Spec §3.2.2.3, Tables 04 and 07–13.
+func TestDecodeInvalid(t *testing.T) {
+	testCases := []struct {
+		name   string
+		data   string
+		offset int
+	}{
+		{"Short atom truncated", "82 01", 0},
+		{"Medium bytes truncated", "D0 05 61", 0},
+		{"Long bytes truncated", "E2 00 00", 0},
+		{"Medium atom of length 0", "C0 00", 0},
+		{"Long atom of length 0", "E0 00 00 00", 0},
+		{"Broken StartList", "F0 C0 00", 1},
+		{"Reserved token", "F0 F4 F1", 1},
+		{"Continued bytes", "B2 61 62 A1 63", 0},
+		{"End List without a list", "F0 F1 F1", 2},
+		{"Unterminated nested list", "F0 F0 F1", 0},
+	}
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			in, _ := hex.DecodeString(strings.ReplaceAll(tc.data, " ", ""))
+			got, err := Decode(in)
+			var serr *SyntaxError
+			if !errors.As(err, &serr) || got != nil {
+				t.Fatalf("Decode(%s) = %+v, %v; want a *SyntaxError", tc.data, got, err)
+			}
+			if serr.Offset != tc.offset {
+				t.Errorf("Decode(%s) error offset = %d, want %d", tc.data, serr.Offset, tc.offset)
+			}
+		})
+	}
+}
+
+// FuzzDecode decodes arbitrary streams. Decode must not panic, and a
+// successful result must hold only the value types it documents.
+func FuzzDecode(f *testing.F) {
+	for _, s := range []string{
+		"", "A0", "F0 F0 F8 F8 F1 F1", "C0 01 05", "7F", "82 01", "D0 05 61", "F0 F8",
+		"F8 A8 00 00 00 00 00 00 00 FF A8 00 00 00 00 00 00 FF 01 F0 F0 F2 A3 4D 61 78 01 F3 F1 F1 F9 F0 00 00 00 F1",
+	} {
+		in, _ := hex.DecodeString(strings.ReplaceAll(s, " ", ""))
+		f.Add(in)
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		l, err := Decode(data)
+		if err != nil {
+			var serr *SyntaxError
+			if !errors.As(err, &serr) {
+				t.Fatalf("Decode error = %v, want a *SyntaxError", err)
+			}
+			return
+		}
+		var check func(List)
+		check = func(l List) {
+			for _, v := range l {
+				switch x := v.(type) {
+				case List:
+					check(x)
+				case uint, int, []byte, TokenType:
+				default:
+					t.Fatalf("Decode returned a value of type %T", v)
+				}
+			}
+		}
+		check(l)
+	})
 }
 
 func TestEqualBytes(t *testing.T) {
