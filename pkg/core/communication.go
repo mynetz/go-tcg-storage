@@ -7,8 +7,6 @@
 package core
 
 import (
-	"bytes"
-	"encoding/binary"
 	"errors"
 	"fmt"
 
@@ -32,29 +30,6 @@ type plainCom struct {
 	d  drive.DriveIntf
 	hp HostProperties
 	tp TPerProperties
-}
-
-type comPacketHeader struct {
-	_               uint32
-	ComID           uint16
-	ComIDExt        uint16
-	OutstandingData uint32
-	MinTransfer     uint32
-	Length          uint32
-}
-type packetHeader struct {
-	TSN             uint32
-	HSN             uint32
-	SeqNumber       uint32
-	_               uint16
-	AckType         uint16
-	Acknowledgement uint32
-	Length          uint32
-}
-type subPacketHeader struct {
-	_      [6]byte
-	Kind   uint16
-	Length uint32
 }
 
 // Low-level communication used to send/receive packets to a TPer or SP.
@@ -110,47 +85,71 @@ func (c *plainCom) Send(ses *Session, data []byte) error {
 	return c.d.IFSend(drive.SecurityProtocolTCGManagement, uint16(ses.ComID), compkt)
 }
 
+// Receive reads the response on the session's ComID and returns the data
+// of its first SubPacket.
+//
+// Parameters:
+//   - ses: the session; its ComID selects the response.
+//
+// Returns the data, empty if the ComPacket, its first Packet or that
+// Packet's first SubPacket is empty, which is how a TPer answers while it
+// has no response (Core Spec §3.3.10.2.1, Table 45). Returns the error of
+// the drive; ErrTooLargeComPacket if the ComPacket does not fit in the
+// host's MaxComPacketSize; ErrTooLargePacket if the first Packet does not
+// fit in the ComPacket or in the host's MaxPacketSize; an error wrapping
+// io.ErrUnexpectedEOF if a header or the SubPacket's data is cut off; or
+// an error if the SubPacket is not a Data SubPacket.
+//
+// Each level is decoded within the one that holds it, so lengths that a
+// drive gets wrong cannot make the host read beyond the response. Bytes
+// after the first Packet and SubPacket are not read.
+//
+// Ref: Core Spec §3.2.3 "ComPackets, Packets & Subpackets".
 func (c *plainCom) Receive(ses *Session) ([]byte, error) {
 	buf := make([]byte, c.hp.MaxComPacketSize)
 	if err := c.d.IFRecv(drive.SecurityProtocolTCGManagement, uint16(ses.ComID), &buf); err != nil {
 		return nil, err
 	}
-	rdr := bytes.NewBuffer(buf)
-	compkthdr := comPacketHeader{}
-	if err := binary.Read(rdr, binary.BigEndian, &compkthdr); err != nil {
+	var compkt packet.ComPacket
+	if err := compkt.UnmarshalBinary(buf); err != nil {
+		if len(buf) >= packet.ComPacketHeaderSize {
+			// The header is complete, so its Length runs beyond the
+			// buffer, which holds MaxComPacketSize bytes.
+			return nil, fmt.Errorf("%w: %w", ErrTooLargeComPacket, err)
+		}
 		return nil, err
-	}
-	if uint(compkthdr.Length) > c.hp.MaxComPacketSize {
-		return nil, ErrTooLargeComPacket
 	}
 	// TODO: Handle OutstandingData and MinTransfer (if needed, haven't checked)
-	if compkthdr.Length == 0 {
+	if len(compkt.Payload) == 0 {
 		return []byte{}, nil
 	}
-	pkthdr := packetHeader{}
-	if err := binary.Read(rdr, binary.BigEndian, &pkthdr); err != nil {
+	var pkt packet.Packet
+	if err := pkt.UnmarshalBinary(compkt.Payload); err != nil {
+		if len(compkt.Payload) >= packet.PacketHeaderSize {
+			// The header is complete, so its Length runs beyond the
+			// ComPacket.
+			return nil, fmt.Errorf("%w: %w", ErrTooLargePacket, err)
+		}
 		return nil, err
 	}
-	if uint(pkthdr.Length) > c.hp.MaxPacketSize {
+	if uint(len(pkt.Payload)) > c.hp.MaxPacketSize {
 		return nil, ErrTooLargePacket
 	}
-	if pkthdr.Length == 0 {
+	if len(pkt.Payload) == 0 {
 		return []byte{}, nil
 	}
 	// TODO: Handle SeqNumber
 	// TODO: Handle AckType
-	subpkthdr := subPacketHeader{}
-	if err := binary.Read(rdr, binary.BigEndian, &subpkthdr); err != nil {
+	var subpkt packet.SubPacket
+	if err := subpkt.UnmarshalBinary(pkt.Payload); err != nil {
 		return nil, err
 	}
 	// TODO: Implement buffer management
-	if subpkthdr.Kind != 0 {
+	if subpkt.Kind != packet.KindData {
 		return nil, fmt.Errorf("only data subpackets are implemented")
 	}
-	if subpkthdr.Length == 0 {
+	if len(subpkt.Data) == 0 {
 		return []byte{}, nil
 	}
-	data := rdr.Bytes()
-	data = data[0:subpkthdr.Length]
-	return data, nil
+	return subpkt.Data, nil
 }
