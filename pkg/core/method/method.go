@@ -264,7 +264,8 @@ func (m *MethodCall) MarshalBinary() ([]byte, error) {
 // A host calls a method with SUCCESS, as MarshalBinary does, or with
 // another status to abort it (Core Spec §3.2.4.2). A TPer answers a
 // Session Manager method with a call of its own, which carries the status
-// of the method (Core Spec §5.2.1).
+// of the method (Core Spec §5.2.1), and any other method with a
+// MethodResponse, whose result list takes the place of the argument list.
 //
 // Ref: Core Spec §3.2.4.2 "Method Encoding".
 func (m *MethodCall) MarshalBinaryWithStatus(status Status) ([]byte, error) {
@@ -281,6 +282,32 @@ func (m *MethodCall) MarshalBinaryWithStatus(status Status) ([]byte, error) {
 		return nil, ErrMethodListUnbalanced
 	}
 	return mn.buf.Bytes(), nil
+}
+
+// MethodResponse is the response to a method that a host invoked within a
+// session: the result list, End of Data and the status list.
+//
+// A TPer, or a test that plays one, adds the results with the methods of
+// MethodCall and completes the response with MarshalBinaryWithStatus.
+// The response has the form of a call without the Call token, InvokingID
+// and MethodID, so it shares the encoder of calls.
+//
+// Ref: Core Spec §3.2.4.2 "Method Encoding".
+type MethodResponse struct {
+	MethodCall
+}
+
+// NewMethodResponse prepares the response to a method invoked within a
+// session.
+//
+// Returns the response with its result list open.
+//
+// Session Manager methods do not take this form: the TPer answers them
+// with a call of the same method (Core Spec §5.2.1).
+func NewMethodResponse() *MethodResponse {
+	r := &MethodResponse{}
+	r.StartList()
+	return r
 }
 
 type EOSMethodCall struct {

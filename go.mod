@@ -6,7 +6,7 @@ require (
 	github.com/alecthomas/kong v1.16.1
 	github.com/davecgh/go-spew v1.1.1
 	github.com/dswarbrick/smart v0.0.0-20230625164221-6fe037e2b05f
-	github.com/mynetz/tcg-storage-simulator v0.0.0-20261204155622-8580ba37bdd3
+	github.com/mynetz/tcg-storage-simulator v0.0.0-20261204160831-c707401bddd6
 	github.com/prometheus/client_golang v1.24.1
 	github.com/prometheus/common v0.71.0
 	golang.org/x/crypto v0.58.0

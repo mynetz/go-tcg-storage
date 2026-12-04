@@ -400,20 +400,17 @@ func (cs *ControlSession) NewSession(spid uid.SPID, opts ...SessionOpt) (*Sessio
 		// sedutil recommends setting a timeout for session on Enterprise protocol
 		// level. For normal Core devices I can't get it to work (INVALID_PARAMETER)
 		// so only do it for Enterprise drives for now.
-		mc.StartOptionalParameter(5, "SessionTimeout")
+		mc.StartOptionalParameter(method.StartSessionSessionTimeout, "SessionTimeout")
 		mc.UInt(60000 /* 60 sec */) // Match it to the ATA implementation of sedutil
 		mc.EndOptionalParameter()
 	} else {
 		if s.Password != nil {
-
-			mc.Token(stream.StartName)
-			mc.UInt(0)
+			mc.StartOptionalParameter(method.StartSessionHostChallenge, "HostChallenge")
 			mc.Bytes(s.Password)
-			mc.Token(stream.EndName)
-			mc.Token(stream.StartName)
-			mc.UInt(3)
+			mc.EndOptionalParameter()
+			mc.StartOptionalParameter(method.StartSessionHostSigningAuthority, "HostSigningAuthority")
 			mc.Bytes(s.Authority[:])
-			mc.Token(stream.EndName)
+			mc.EndOptionalParameter()
 		}
 	}
 
@@ -461,7 +458,7 @@ func (cs *ControlSession) NewSession(spid uid.SPID, opts ...SessionOpt) (*Sessio
 func (cs *ControlSession) properties(rhp *HostProperties, extended bool) (HostProperties, TPerProperties, error) {
 	mc := method.NewMethodCall(uid.InvokeIDSMU, uid.MethodIDSMProperties, cs.MethodFlags)
 
-	mc.StartOptionalParameter(0, "HostProperties")
+	mc.StartOptionalParameter(method.PropertiesHostProperties, "HostProperties")
 	mc.StartList()
 	mc.NamedUInt("MaxMethods", rhp.MaxMethods)
 	mc.NamedUInt("MaxSubpackets", rhp.MaxSubpackets)
