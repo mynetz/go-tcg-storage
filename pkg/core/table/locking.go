@@ -15,23 +15,31 @@ import (
 
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core/method"
+	"github.com/open-source-firmware/go-tcg-storage/pkg/core/schema"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core/stream"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core/uid"
 )
 
 var ErrMBRNotSupproted = errors.New("drive does not support MBR")
 
-type (
-	EncryptSupport     uint
-	KeysAvailableConds uint
+// EncryptSupport is the encryption support that the LockingInfo table
+// records.
+type EncryptSupport = schema.EncryptSupport
+
+type KeysAvailableConds uint
+
+// ResetType is a kind of TCG reset, an element of the LockOnReset column
+// of the Locking table.
+type ResetType = schema.ResetType
+
+// The reset types, by the names that this package has always given them.
+const (
+	ResetPowerOff = schema.ResetTypePowerCycle
+	ResetHardware = schema.ResetTypeHardware
+	ResetHotPlug  = schema.ResetTypeHotPlug
 )
 
-type ResetType uint
-
 const (
-	ResetPowerOff ResetType = 0
-	ResetHardware ResetType = 1
-	ResetHotPlug  ResetType = 2
 	// The parameter number for KeepGlobalRangeKey SHALL be 0x060000
 	// TCG Storage Security Subsystem Class: Opal | Version 2.02 | Revision 1.0 | Page 86
 	KeepGlobalRangeKey uint = 0x060000
@@ -352,12 +360,12 @@ func ConfigureLockingRange(s *core.Session) error {
 	copy(row[:], uid.LockingGlobalRange[:])
 	mc := NewSetCall(s, row)
 	mc.Token(stream.StartName)
-	mc.Token(stream.ReadLockEnabled)
-	mc.Token(stream.OpalFalse)
+	mc.UInt(schema.LockingReadLockEnabled)
+	mc.Bool(false)
 	mc.Token(stream.EndName)
 	mc.Token(stream.StartName)
-	mc.Token(stream.WriteLockEnabled)
-	mc.Token(stream.OpalFalse)
+	mc.UInt(schema.LockingWriteLockEnabled)
+	mc.Bool(false)
 	mc.Token(stream.EndName)
 	mc.EndList()
 	mc.EndOptionalParameter()
@@ -371,41 +379,41 @@ func Locking_Set(s *core.Session, row *LockingRow) error {
 	mc := NewSetCall(s, row.UID)
 
 	if row.Name != nil {
-		mc.StartOptionalParameter(1, "Name")
+		mc.StartOptionalParameter(schema.LockingName, "Name")
 		mc.Bytes([]byte(*row.Name))
 		mc.EndOptionalParameter()
 	}
 
 	if row.RangeStart != nil {
-		mc.StartOptionalParameter(3, "RangeStart")
+		mc.StartOptionalParameter(schema.LockingRangeStart, "RangeStart")
 		mc.UInt(uint(*row.RangeStart))
 		mc.EndOptionalParameter()
 	}
 
 	if row.RangeLength != nil {
-		mc.StartOptionalParameter(4, "RangeLength")
+		mc.StartOptionalParameter(schema.LockingRangeLength, "RangeLength")
 		mc.UInt(uint(*row.RangeLength))
 		mc.EndOptionalParameter()
 	}
 
 	if row.ReadLockEnabled != nil {
-		mc.StartOptionalParameter(5, "ReadLockEnabled")
+		mc.StartOptionalParameter(schema.LockingReadLockEnabled, "ReadLockEnabled")
 		mc.Bool(*row.ReadLockEnabled)
 		mc.EndOptionalParameter()
 	}
 	if row.WriteLockEnabled != nil {
-		mc.StartOptionalParameter(6, "WriteLockEnabled")
+		mc.StartOptionalParameter(schema.LockingWriteLockEnabled, "WriteLockEnabled")
 		mc.Bool(*row.WriteLockEnabled)
 		mc.EndOptionalParameter()
 	}
 	if row.ReadLocked != nil {
-		mc.StartOptionalParameter(7, "ReadLocked")
+		mc.StartOptionalParameter(schema.LockingReadLocked, "ReadLocked")
 		mc.Bool(*row.ReadLocked)
 		mc.EndOptionalParameter()
 	}
 
 	if row.WriteLocked != nil {
-		mc.StartOptionalParameter(8, "WriteLocked")
+		mc.StartOptionalParameter(schema.LockingWriteLocked, "WriteLocked")
 		mc.Bool(*row.WriteLocked)
 		mc.EndOptionalParameter()
 	}
