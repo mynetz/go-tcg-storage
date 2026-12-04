@@ -33,6 +33,15 @@ var (
 	Admin_DataRemovalMechanismTable = TableUID{0x00, 0x00, 0x11, 0x01, 0x00, 0x00, 0x00, 0x00} // Ref: Pyrite SSC v2.01 §4.2.7.1; Table 18 "DataRemovalMechanism"
 )
 
+// The tables of the Locking SP that Pyrite requires and the variables above
+// do not name.
+//
+// Ref: Core Spec Table 240; Pyrite SSC v2.01 §4.3.1.3, Table 34.
+var (
+	Locking_LockingInfoTable = TableUID{0x00, 0x00, 0x08, 0x01, 0x00, 0x00, 0x00, 0x00} // Ref: Core Spec §5.7.2.1; Table 240 "LockingInfo"
+	Locking_DataStoreTable   = TableUID{0x00, 0x00, 0x10, 0x01, 0x00, 0x00, 0x00, 0x00} // Ref: Pyrite SSC v2.01 §4.3.7.1; Table 34 "DataStore"
+)
+
 func (t *TableUID) Row(uid [4]byte) RowUID {
 	return [8]byte{t[0], t[1], t[2], t[3], uid[0], uid[1], uid[2], uid[3]}
 }
