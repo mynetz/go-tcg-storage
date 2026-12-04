@@ -196,3 +196,46 @@ func (d DataRemovalMechanism) String() string {
 		"Reset Write Pointers", "Vendor Specific Erase"}
 	return enumName(names, "DataRemovalMechanism", d)
 }
+
+// ResetType is an element of the reset_types type, a set of TCG resets:
+// one kind of reset. The LockOnReset column of the Locking table, for
+// example, holds the resets that lock a range.
+//
+// Ref: Core Spec §5.1.3.67, Tables 127 and 128; Pyrite SSC v2.01 §3.3.5.2,
+// Table 14.
+type ResetType uint
+
+const (
+	ResetTypePowerCycle   ResetType = 0 // Ref: Core Spec §5.1.3.67, Table 128 "Power Cycle"
+	ResetTypeHardware     ResetType = 1 // Ref: Core Spec §5.1.3.67, Table 128 "Hardware"
+	ResetTypeHotPlug      ResetType = 2 // Ref: Core Spec §5.1.3.67, Table 128 "HotPlug"
+	ResetTypeProgrammatic ResetType = 3 // Ref: Pyrite SSC v2.01 §3.3.5.2, Table 14 "Programmatic"
+)
+
+// String returns the name of the reset, "Vendor Unique(n)" for a value n
+// that the specifications leave to the vendor, or "ResetType(n)" for a
+// reserved value n.
+func (r ResetType) String() string {
+	if r >= 16 && r <= 31 {
+		return enumName(nil, "Vendor Unique", r)
+	}
+	return enumName([]string{"Power Cycle", "Hardware", "HotPlug", "Programmatic"}, "ResetType", r)
+}
+
+// EncryptSupport is a value of the enc_supported type: whether the TPer
+// encrypts user data, as the EncryptSupport column of the LockingInfo
+// table records it.
+//
+// Ref: Core Spec §5.1.3.30, Tables 81 and 82.
+type EncryptSupport uint
+
+const (
+	EncryptSupportNone            EncryptSupport = 0 // Ref: Core Spec §5.1.3.30, Table 82 "None"
+	EncryptSupportMediaEncryption EncryptSupport = 1 // Ref: Core Spec §5.1.3.30, Table 82 "Media Encryption"
+)
+
+// String returns "None", "Media Encryption", or "EncryptSupport(n)" for a
+// reserved value n.
+func (e EncryptSupport) String() string {
+	return enumName([]string{"None", "Media Encryption"}, "EncryptSupport", e)
+}

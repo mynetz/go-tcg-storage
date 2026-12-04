@@ -12,8 +12,8 @@ import (
 // TestString names the values of the enumerated types as the
 // specifications do, and other values by their type and number.
 //
-// Ref: Core Spec Tables 56, 61, 89, 103, 138 and 179; Pyrite SSC v2.01
-// Tables 29 and 44.
+// Ref: Core Spec Tables 56, 61, 82, 89, 103, 128, 138 and 179; Pyrite SSC
+// v2.01 Tables 14, 29 and 44.
 func TestString(t *testing.T) {
 	tests := []struct {
 		v    fmt.Stringer
@@ -48,6 +48,14 @@ func TestString(t *testing.T) {
 		{DataRemovalMechanismOverwriteDataErase, "Overwrite Data Erase"},
 		{DataRemovalMechanismVendorSpecificErase, "Vendor Specific Erase"},
 		{DataRemovalMechanism(6), "DataRemovalMechanism(6)"},
+		{ResetTypePowerCycle, "Power Cycle"},
+		{ResetTypeProgrammatic, "Programmatic"},
+		{ResetType(4), "ResetType(4)"},
+		{ResetType(16), "Vendor Unique(16)"},
+		{ResetType(32), "ResetType(32)"},
+		{EncryptSupportNone, "None"},
+		{EncryptSupportMediaEncryption, "Media Encryption"},
+		{EncryptSupport(2), "EncryptSupport(2)"},
 	}
 	for _, tc := range tests {
 		if got := tc.v.String(); got != tc.want {
