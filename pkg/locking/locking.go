@@ -286,6 +286,22 @@ func initializeOpalFamily(s *core.Session, d0 *core.Level0Discovery, ic *initial
 	return nil
 }
 
+// SupportsMBRShadowing tells whether a drive supports MBR shadowing, as its
+// Level 0 Discovery reports it.
+//
+// Parameters:
+//   - d0: the Level 0 Discovery of the drive.
+//
+// Returns false for a drive without a Locking descriptor, and for one
+// whose descriptor reports MBR shadowing as not supported, which Pyrite
+// and Opalite let a drive do. Such a drive need not have the MBRControl
+// and MBR tables.
+//
+// Ref: Pyrite SSC v2.01 §2.9; §3.1.1.3, Table 5.
+func SupportsMBRShadowing(d0 *core.Level0Discovery) bool {
+	return d0 != nil && d0.Locking != nil && d0.Locking.MBRShadowing
+}
+
 func (l *LockingSP) SetMBRDone(v bool) error {
 	mbr := &table.MBRControl{Done: &v}
 	return table.MBRControl_Set(l.Session, mbr)
