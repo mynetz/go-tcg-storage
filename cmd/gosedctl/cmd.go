@@ -8,6 +8,7 @@ import (
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core/table"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core/uid"
+	"github.com/open-source-firmware/go-tcg-storage/pkg/locking"
 )
 
 // context is the context struct required by kong command line parser
@@ -157,6 +158,13 @@ func (t *initialSetupCmd) Run(_ *context) (returnErr error) {
 
 	if err := table.ConfigureLockingRange(lockingSession); err != nil {
 		return fmt.Errorf("ConfigureLockingRange() failed: %v", err)
+	}
+
+	// MBR shadowing is optional in Pyrite and Opalite: a drive without it
+	// has no MBRControl table to set.
+	if !locking.SupportsMBRShadowing(coreObj.Level0Discovery) {
+		fmt.Println("Drive does not support MBR shadowing, leaving MBRDone and MBREnable as they are")
+		return nil
 	}
 
 	// SetLockingRange0
