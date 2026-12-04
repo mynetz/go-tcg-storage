@@ -20,6 +20,19 @@ var (
 	Locking_SecretProtect   = TableUID{0x00, 0x00, 0x00, 0x1D, 0x00, 0x00, 0x00, 0x00}
 )
 
+// The tables of the Admin SP that Pyrite requires and the variables above
+// do not name.
+//
+// Ref: Core Spec §3.2.5.3; Table 240; Pyrite SSC v2.01 §4.2.1.3, Table 18.
+var (
+	Base_SPInfoTable                = TableUID{0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x00} // Ref: Core Spec §5.3.2.1; Table 240 "SPInfo"
+	Base_SPTemplatesTable           = TableUID{0x00, 0x00, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00} // Ref: Core Spec §5.3.2.2; Table 240 "SPTemplates"
+	Base_ACETable                   = TableUID{0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00} // Ref: Core Spec §5.3.2.9; Table 240 "ACE"
+	Admin_TemplateTable             = TableUID{0x00, 0x00, 0x02, 0x04, 0x00, 0x00, 0x00, 0x00} // Ref: Core Spec Table 214; Table 240 "Template"
+	Admin_SPTable                   = TableUID{0x00, 0x00, 0x02, 0x05, 0x00, 0x00, 0x00, 0x00} // Ref: Core Spec §5.4.2.4; Table 240 "SP"
+	Admin_DataRemovalMechanismTable = TableUID{0x00, 0x00, 0x11, 0x01, 0x00, 0x00, 0x00, 0x00} // Ref: Pyrite SSC v2.01 §4.2.7.1; Table 18 "DataRemovalMechanism"
+)
+
 func (t *TableUID) Row(uid [4]byte) RowUID {
 	return [8]byte{t[0], t[1], t[2], t[3], uid[0], uid[1], uid[2], uid[3]}
 }

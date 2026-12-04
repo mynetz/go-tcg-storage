@@ -18,3 +18,14 @@ var (
 
 	LockingRange1 RowUID = [8]byte{0x00, 0x00, 0x08, 0x02, 0x00, 0x03, 0x00, 0x01}
 )
+
+// Objects of the Admin SP that Pyrite preconfigures and the variables
+// above do not name. The SP objects of the Admin SP's SP table are the
+// SPIDs AdminSP and LockingSP.
+var (
+	Base_SPInfoObj                = Base_SPInfoTable.Row([4]byte{0x00, 0x00, 0x00, 0x01})                // Ref: Pyrite SSC v2.01 §4.2.1.1, Table 16
+	Admin_TemplateBaseObj         = Admin_TemplateTable.Row([4]byte{0x00, 0x00, 0x00, 0x01})             // Ref: Pyrite SSC v2.01 §4.2.3.2, Table 26 "Base"
+	Admin_TemplateAdminObj        = Admin_TemplateTable.Row([4]byte{0x00, 0x00, 0x00, 0x02})             // Ref: Pyrite SSC v2.01 §4.2.3.2, Table 26 "Admin"
+	Admin_TemplateLockingObj      = Admin_TemplateTable.Row([4]byte{0x00, 0x00, 0x00, 0x06})             // Ref: Pyrite SSC v2.01 §4.2.3.2, Table 26 "Locking"
+	Admin_DataRemovalMechanismObj = Admin_DataRemovalMechanismTable.Row([4]byte{0x00, 0x00, 0x00, 0x01}) // Ref: Pyrite SSC v2.01 §4.2.7.1, Table 31
+)
