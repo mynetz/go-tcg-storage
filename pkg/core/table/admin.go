@@ -8,17 +8,17 @@ package table
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core/method"
+	"github.com/open-source-firmware/go-tcg-storage/pkg/core/schema"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core/stream"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core/uid"
 )
 
 var (
-	Admin_C_PIN_ColumnPIN         uint = 3
-	Admin_SP_ColumnLifeCycleState uint = 6
+	Admin_C_PIN_ColumnPIN         uint = schema.CPINPIN
+	Admin_SP_ColumnLifeCycleState uint = schema.SPLifeCycleState
 )
 
 func Admin_C_PIN_MSID_GetPIN(s *core.Session) ([]byte, error) {
@@ -44,7 +44,7 @@ func Admin_C_Pin_SID_SetPIN(s *core.Session, password []byte) error {
 	if s.ProtocolLevel == core.ProtocolLevelEnterprise {
 		mc.Bytes([]byte("PIN"))
 	} else {
-		mc.Token(stream.OpalPIN)
+		mc.UInt(schema.CPINPIN)
 	}
 
 	mc.Bytes(password)
@@ -164,61 +164,26 @@ func Admin_TPerInfo(s *core.Session) (map[uid.RowUID]Admin_TPerInfoRow, error) {
 	return res, nil
 }
 
-type LifeCycleState int
+// LifeCycleState is the life cycle state of an SP, which
+// Admin_SP_GetLifeCycleState reads; -1 stands for a state that is not
+// known.
+type LifeCycleState = schema.LifeCycleState
 
+// The life cycle states, by the names that this package has always given
+// them.
 const (
-	Issued LifeCycleState = 0 + iota
-	IssuedDisabled
-	IssuedFrozen
-	IssuedDisabledFrozen
-	IssuedFailed
-	_
-	_
-	_
-	ManufacturedInactive
-	Manufactured
-	ManufacturedDisabled
-	ManufacturedFrozen
-	ManufacturedDisabledFrozen
-	ManufacturedFailed
-	_
-	_
+	Issued                     = schema.LifeCycleStateIssued
+	IssuedDisabled             = schema.LifeCycleStateIssuedDisabled
+	IssuedFrozen               = schema.LifeCycleStateIssuedFrozen
+	IssuedDisabledFrozen       = schema.LifeCycleStateIssuedDisabledFrozen
+	IssuedFailed               = schema.LifeCycleStateIssuedFailed
+	ManufacturedInactive       = schema.LifeCycleStateManufacturedInactive
+	Manufactured               = schema.LifeCycleStateManufactured
+	ManufacturedDisabled       = schema.LifeCycleStateManufacturedDisabled
+	ManufacturedFrozen         = schema.LifeCycleStateManufacturedFrozen
+	ManufacturedDisabledFrozen = schema.LifeCycleStateManufacturedDisabledFrozen
+	ManufacturedFailed         = schema.LifeCycleStateManufacturedFailed
 )
-
-func (l LifeCycleState) String() string {
-	var s strings.Builder
-	switch l {
-	case Issued:
-		s.WriteString("Issued")
-	case IssuedDisabled:
-		s.WriteString("Issued-Disabled")
-	case IssuedFrozen:
-		s.WriteString("Issued-Frozen")
-	case IssuedDisabledFrozen:
-		s.WriteString("Issued-DisabledFrozen")
-	case IssuedFailed:
-		s.WriteString("Issued-Failed")
-	case 5, 6, 7:
-		s.WriteString("Unasigned")
-	case 8:
-		s.WriteString("Manufactured-Inactive")
-	case 9:
-		s.WriteString("Manufactured")
-	case 10:
-		s.WriteString("Manufactured-Disabled")
-	case 11:
-		s.WriteString("Manufactured-Frozen")
-	case 12:
-		s.WriteString("Manufactured-DisabledFrozen")
-	case 13:
-		s.WriteString("Manufactured-Failed")
-	case 14, 15:
-		s.WriteString("Unassnged")
-	default:
-		s.WriteString("Invalid LiveCycleState")
-	}
-	return s.String()
-}
 
 func Admin_SP_GetLifeCycleState(s *core.Session, spid uid.SPID) (LifeCycleState, error) {
 	val, err := GetCell(s, uid.RowUID(spid), Admin_SP_ColumnLifeCycleState, "LifeCycleState")
