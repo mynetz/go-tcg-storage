@@ -39,6 +39,12 @@ const (
 	ResetHotPlug  = schema.ResetTypeHotPlug
 )
 
+// ResetProgrammatic is the TPER_RESET command, which Pyrite and Opal add
+// to the reset types.
+//
+// Ref: Pyrite SSC v2.01 §3.2.3; §3.3.5.2, Table 14.
+const ResetProgrammatic = schema.ResetTypeProgrammatic
+
 const (
 	// The parameter number for KeepGlobalRangeKey SHALL be 0x060000
 	// TCG Storage Security Subsystem Class: Opal | Version 2.02 | Revision 1.0 | Page 86
