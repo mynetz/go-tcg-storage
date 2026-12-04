@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/open-source-firmware/go-tcg-storage/pkg/core/stream"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core/uid"
 )
 
@@ -120,6 +121,46 @@ func TestOptionalParameterNames(t *testing.T) {
 			t.Errorf("StartSession =\n% x, %v\nwant\n% x", got, err, want)
 		}
 	})
+}
+
+// TestMethodResponse encodes responses to methods invoked within a
+// session and compares them with the Opal Application Note: an empty
+// result list (Table 5) and the PIN of C_PIN_MSID as the named value of
+// column 3 (Table 10). A failed method returns its status, written by
+// hand from the method encoding.
+//
+// Ref: Core Spec §3.2.4.2 "Method Encoding"; Table 166. TCG Storage
+// Application Note: Encrypting Drives Compliant with Opal SSC v1.00 r1.00,
+// §3.2.2.2, Table 5; §3.2.3.2, Table 10.
+func TestMethodResponse(t *testing.T) {
+	pin := NewMethodResponse()
+	pin.StartList()
+	pin.Token(stream.StartName)
+	pin.UInt(3)
+	pin.Bytes([]byte("<MSID_password>"))
+	pin.Token(stream.EndName)
+	pin.EndList()
+	tests := []struct {
+		name   string
+		r      *MethodResponse
+		status Status
+		want   string
+	}{
+		{"no results", NewMethodResponse(), StatusSuccess, "F0 F1 F9 F0 00 00 00 F1"},
+		{"PIN", pin, StatusSuccess, "F0 F0 F2 03 AF 3C 4D 53 49 44 5F 70 61 73 73 77 6F 72 64 3E F3 F1 F1 F9 F0 00 00 00 F1"},
+		{"NOT_AUTHORIZED", NewMethodResponse(), StatusNotAuthorized, "F0 F1 F9 F0 01 00 00 F1"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := tc.r.MarshalBinaryWithStatus(tc.status)
+			if want := unhex(t, tc.want); err != nil || !bytes.Equal(got, want) {
+				t.Errorf("MarshalBinaryWithStatus = % x, %v; want % x", got, err, want)
+			}
+		})
+	}
+	if got, err := NewMethodResponse().MarshalBinary(); err != nil || !bytes.Equal(got, unhex(t, tests[0].want)) {
+		t.Errorf("MarshalBinary = % x, %v; want %s", got, err, tests[0].want)
+	}
 }
 
 // TestStatus checks the value and name of every status code against
