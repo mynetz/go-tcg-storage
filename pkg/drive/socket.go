@@ -407,16 +407,18 @@ func socketProtocolInformation(sps uint16) ([]byte, error) {
 //   - typ: the type of the request.
 //   - s: the status of the reply.
 //
-// Returns nil for SUCCESS; ErrNotSupported for UNSUPPORTED and INVALID,
-// which an NVMe front end reports as Invalid Field in Command, as
-// go-tcg-storage's NVMe driver does for a real drive; or a
-// *tpersock.StatusError for any other status. ErrNotSupported is returned
-// unwrapped, because callers compare it with ==.
+// Returns nil for SUCCESS; ErrNotSupported for UNSUPPORTED, INVALID and
+// INVALID_TRANSFER_LENGTH, which an NVMe front end reports as Invalid
+// Field in Command, as go-tcg-storage's NVMe driver does for a real drive;
+// or a *tpersock.StatusError for any other status, including
+// SYNC_VIOLATION, for which the NVMe driver returns an error of its own.
+// ErrNotSupported is returned unwrapped, because callers compare it with
+// ==.
 func socketStatusError(typ tpersock.Type, s tpersock.Status) error {
 	switch s {
 	case tpersock.StatusSuccess:
 		return nil
-	case tpersock.StatusUnsupported, tpersock.StatusInvalid:
+	case tpersock.StatusUnsupported, tpersock.StatusInvalid, tpersock.StatusInvalidTransferLength:
 		return ErrNotSupported
 	default:
 		return &tpersock.StatusError{Type: typ, Status: s}

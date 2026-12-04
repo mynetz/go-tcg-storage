@@ -16,11 +16,15 @@ import (
 )
 
 // fakeDrive implements drive.DriveIntf with a canned IFRecv response or
-// error. Only IFRecv carries behaviour; the remaining methods exist purely
+// error, and records the last IFSend. The remaining methods exist purely
 // to satisfy the interface.
 type fakeDrive struct {
 	recv []byte
 	err  error
+
+	sentProto drive.SecurityProtocol
+	sentSPS   uint16
+	sent      []byte
 }
 
 func (f *fakeDrive) IFRecv(_ drive.SecurityProtocol, _ uint16, data *[]byte) error {
@@ -33,28 +37,69 @@ func (f *fakeDrive) IFRecv(_ drive.SecurityProtocol, _ uint16, data *[]byte) err
 	return nil
 }
 
-func (f *fakeDrive) IFSend(drive.SecurityProtocol, uint16, []byte) error { return nil }
-func (f *fakeDrive) Identify() (*drive.Identity, error)                  { return nil, nil }
-func (f *fakeDrive) SerialNumber() ([]byte, error)                       { return nil, nil }
-func (f *fakeDrive) Close() error                                        { return nil }
+func (f *fakeDrive) IFSend(proto drive.SecurityProtocol, sps uint16, data []byte) error {
+	f.sentProto, f.sentSPS, f.sent = proto, sps, bytes.Clone(data)
+	return nil
+}
+func (f *fakeDrive) Identify() (*drive.Identity, error) { return nil, nil }
+func (f *fakeDrive) SerialNumber() ([]byte, error)      { return nil, nil }
+func (f *fakeDrive) Close() error                       { return nil }
+
+// TestSend pins the ComPacket that Send builds for a session, written by
+// hand from the Core Spec: one Packet with the session numbers, one Data
+// SubPacket with its pad, and zeros up to 512 bytes. Sequence numbers are
+// not negotiated, so SeqNumber is zero.
+//
+// Ref: Core Spec §3.2.3.2, Table 17; §3.2.3.3, Table 18; §3.2.3.4.1,
+// Table 20; §5.2.2.4.1.9.
+func TestSend(t *testing.T) {
+	d := &fakeDrive{}
+	c := NewPlainCommunication(d, InitialHostProperties, InitialTPerProperties)
+	ses := &Session{ComID: 0x0001_07FE, TSN: 0x1001, HSN: 0x0105}
+	if err := c.Send(ses, []byte{0xF8, 0xA0, 0xF0, 0xF1, 0xF9}); err != nil {
+		t.Fatalf("Send error = %v", err)
+	}
+	want := []byte{
+		0x00, 0x00, 0x00, 0x00, // ComPacket: Reserved
+		0x07, 0xFE, // ComID
+		0x00, 0x01, // ComID Extension
+		0x00, 0x00, 0x00, 0x00, // OutstandingData
+		0x00, 0x00, 0x00, 0x00, // MinTransfer
+		0x00, 0x00, 0x00, 0x2C, // Length: 24 + 20
+		0x00, 0x00, 0x10, 0x01, // Packet: TSN
+		0x00, 0x00, 0x01, 0x05, // HSN
+		0x00, 0x00, 0x00, 0x00, // SeqNumber
+		0x00, 0x00, // Reserved
+		0x00, 0x00, // AckType
+		0x00, 0x00, 0x00, 0x00, // Acknowledgement
+		0x00, 0x00, 0x00, 0x14, // Length: 12 + 5 + 3
+		0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // SubPacket: Reserved
+		0x00, 0x00, // Kind: Data
+		0x00, 0x00, 0x00, 0x05, // Length
+		0xF8, 0xA0, 0xF0, 0xF1, 0xF9, // Data
+		0x00, 0x00, 0x00, // Pad
+	}
+	want = append(want, make([]byte, 512-len(want))...)
+	if d.sentProto != drive.SecurityProtocolTCGManagement || d.sentSPS != 0x07FE {
+		t.Errorf("IFSend on protocol %v, ComID 0x%04x; want %v, 0x07FE", d.sentProto, d.sentSPS, drive.SecurityProtocolTCGManagement)
+	}
+	if !bytes.Equal(d.sent, want) {
+		t.Errorf("IFSend data =\n% x\nwant\n% x", d.sent, want)
+	}
+}
 
 // buildWire encodes a full ComPacket/Packet/SubPacket header stack followed
 // by an optional payload. Length fields are written verbatim so the test
-// code can construct arbitrary (including malformed) responses.
+// code can construct arbitrary (including malformed) responses; their
+// offsets are those of Core Spec Tables 17, 18 and 20.
 func buildWire(t *testing.T, comLen, pktLen uint32, subKind uint16, subLen uint32, payload []byte) []byte {
 	t.Helper()
-	var b bytes.Buffer
-	if err := binary.Write(&b, binary.BigEndian, comPacketHeader{Length: comLen}); err != nil {
-		t.Fatalf("encode comPacketHeader: %v", err)
-	}
-	if err := binary.Write(&b, binary.BigEndian, packetHeader{Length: pktLen}); err != nil {
-		t.Fatalf("encode packetHeader: %v", err)
-	}
-	if err := binary.Write(&b, binary.BigEndian, subPacketHeader{Kind: subKind, Length: subLen}); err != nil {
-		t.Fatalf("encode subPacketHeader: %v", err)
-	}
-	b.Write(payload)
-	return b.Bytes()
+	b := make([]byte, 20+24+12)
+	binary.BigEndian.PutUint32(b[16:20], comLen)       // ComPacket Length
+	binary.BigEndian.PutUint32(b[20+20:20+24], pktLen) // Packet Length
+	binary.BigEndian.PutUint16(b[44+6:44+8], subKind)  // SubPacket Kind
+	binary.BigEndian.PutUint32(b[44+8:44+12], subLen)  // SubPacket Length
+	return append(b, payload...)
 }
 
 func newTestCom(d drive.DriveIntf, maxCom, maxPkt uint) *plainCom {
@@ -166,10 +211,37 @@ func TestReceive_EmptyPackets(t *testing.T) {
 	}
 }
 
-// TestReceive_TruncatedHeaders exercises the three binary.Read error paths
-// by sizing MaxComPacketSize below the offset of each successive header.
-// These HostProperties values are not realistic in production but the
-// parser must still propagate the read error rather than panic.
+// TestReceive_BeyondEnclosingUnit checks responses whose Packet or
+// SubPacket announces more bytes than the unit that holds it. Receive
+// panicked, or returned the bytes after the Packet, for a SubPacket that
+// announced more data than its Packet held.
+//
+// Ref: Core Spec §3.2.3.3.1.6, §3.2.3.4.1.1.3 "Length".
+func TestReceive_BeyondEnclosingUnit(t *testing.T) {
+	cases := []struct {
+		name string
+		wire []byte
+		want error
+	}{
+		{"SubPacket beyond its Packet", buildWire(t, 40, 16, 0, 100, []byte{1, 2, 3, 4}), io.ErrUnexpectedEOF},
+		{"SubPacket beyond the buffer", buildWire(t, 40, 16, 0, 0xFFFFFFFF, []byte{1, 2, 3, 4}), io.ErrUnexpectedEOF},
+		{"Packet beyond its ComPacket", buildWire(t, 30, 12, 0, 4, []byte{1, 2, 3, 4}), ErrTooLargePacket},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c := newTestCom(&fakeDrive{recv: tc.wire}, 2048, 1024)
+			resp, err := c.Receive(&Session{})
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("Receive = % x, %v; want %v", resp, err, tc.want)
+			}
+		})
+	}
+}
+
+// TestReceive_TruncatedHeaders exercises the error paths of the three
+// headers by sizing MaxComPacketSize below the offset of each successive
+// header. These HostProperties values are not realistic in production but
+// the parser must still propagate the decoding error rather than panic.
 //
 // Sizes: comPacketHeader=20, packetHeader=24, subPacketHeader=12.
 func TestReceive_TruncatedHeaders(t *testing.T) {
@@ -206,10 +278,8 @@ func TestReceive_TruncatedHeaders(t *testing.T) {
 			if err == nil {
 				t.Fatalf("expected error, got nil")
 			}
-			// binary.Read may return either io.EOF (clean) or
-			// io.ErrUnexpectedEOF (mid-struct), depending on alignment.
-			if !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
-				t.Fatalf("err = %v, want io.EOF or io.ErrUnexpectedEOF", err)
+			if !errors.Is(err, io.ErrUnexpectedEOF) {
+				t.Fatalf("err = %v, want io.ErrUnexpectedEOF", err)
 			}
 		})
 	}

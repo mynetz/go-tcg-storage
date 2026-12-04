@@ -7,11 +7,10 @@
 package core
 
 import (
-	"bytes"
-	"encoding/binary"
 	"errors"
 	"fmt"
 
+	"github.com/open-source-firmware/go-tcg-storage/pkg/core/packet"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/drive"
 )
 
@@ -33,29 +32,6 @@ type plainCom struct {
 	tp TPerProperties
 }
 
-type comPacketHeader struct {
-	_               uint32
-	ComID           uint16
-	ComIDExt        uint16
-	OutstandingData uint32
-	MinTransfer     uint32
-	Length          uint32
-}
-type packetHeader struct {
-	TSN             uint32
-	HSN             uint32
-	SeqNumber       uint32
-	_               uint16
-	AckType         uint16
-	Acknowledgement uint32
-	Length          uint32
-}
-type subPacketHeader struct {
-	_      [6]byte
-	Kind   uint16
-	Length uint32
-}
-
 // Low-level communication used to send/receive packets to a TPer or SP.
 //
 // Implements Subpacket-Packet-ComPacket packet format.
@@ -70,103 +46,110 @@ func (c *plainCom) Send(ses *Session, data []byte) error {
 	// Maybe add a "fragment" flag to reject too large Sends when synchronous?
 	// TODO: Implement fragmentation
 
-	subpkt := bytes.Buffer{}
-	spkthdr := subPacketHeader{
-		Kind:   0, // Data
-		Length: uint32(len(data)),
-	}
-	if err := binary.Write(&subpkt, binary.BigEndian, &spkthdr); err != nil {
+	subpkt, err := packet.SubPacket{Kind: packet.KindData, Data: data}.MarshalBinary()
+	if err != nil {
 		return err
 	}
-	subpkt.Write(data)
-	if (len(data) % 4) > 0 {
-		pad := 4 - (len(data) % 4)
-		subpkt.Write(make([]byte, pad))
-	}
 
-	pkt := bytes.Buffer{}
-	if uint(pkt.Len()) > c.tp.MaxPacketSize {
-		return ErrTooLargePacket
+	seq := uint32(ses.SeqLastXmit + 1)
+	if !c.tp.SequenceNumbers || !c.hp.SequenceNumbers {
+		seq = 0
 	}
-	pkthdr := packetHeader{
+	pkt, err := packet.Packet{
 		TSN:       uint32(ses.TSN),
 		HSN:       uint32(ses.HSN),
-		SeqNumber: uint32(ses.SeqLastXmit + 1),
-		AckType:   0, /* TODO */
-		Length:    uint32(subpkt.Len()),
-	}
-	if !c.tp.SequenceNumbers || !c.hp.SequenceNumbers {
-		pkthdr.SeqNumber = 0
-	}
-	if err := binary.Write(&pkt, binary.BigEndian, &pkthdr); err != nil {
+		SeqNumber: seq,
+		AckType:   packet.AckTypeNone, /* TODO */
+		Payload:   subpkt,
+	}.MarshalBinary()
+	if err != nil {
 		return err
 	}
-	pkt.Write(subpkt.Bytes())
 
-	compkt := bytes.Buffer{}
-	compkthdr := comPacketHeader{
-		ComID:           uint16(ses.ComID & 0xffff),
-		ComIDExt:        uint16((ses.ComID & 0xffff0000) >> 16),
-		OutstandingData: 0, /* Reserved */
-		MinTransfer:     0, /* Reserved */
-		Length:          uint32(pkt.Len()),
-	}
-	if err := binary.Write(&compkt, binary.BigEndian, &compkthdr); err != nil {
+	compkt, err := packet.ComPacket{
+		ComID:          uint16(ses.ComID & 0xffff),
+		ComIDExtension: uint16((ses.ComID & 0xffff0000) >> 16),
+		Payload:        pkt,
+	}.MarshalBinary()
+	if err != nil {
 		return err
 	}
-	compkt.Write(pkt.Bytes())
-	if uint(compkt.Len()) > c.tp.MaxComPacketSize {
+	if uint(len(compkt)) > c.tp.MaxComPacketSize {
 		return ErrTooLargeComPacket
 	}
 	if c.tp.SequenceNumbers && c.hp.SequenceNumbers {
 		ses.SeqLastXmit += 1
 	}
 	// Extend buffer to be aligned to 512 byte pages which some drives like
-	compkt.Write(make([]byte, 512-(compkt.Len()%512)))
-	return c.d.IFSend(drive.SecurityProtocolTCGManagement, uint16(ses.ComID), compkt.Bytes())
+	compkt = append(compkt, make([]byte, 512-(len(compkt)%512))...)
+	return c.d.IFSend(drive.SecurityProtocolTCGManagement, uint16(ses.ComID), compkt)
 }
 
+// Receive reads the response on the session's ComID and returns the data
+// of its first SubPacket.
+//
+// Parameters:
+//   - ses: the session; its ComID selects the response.
+//
+// Returns the data, empty if the ComPacket, its first Packet or that
+// Packet's first SubPacket is empty, which is how a TPer answers while it
+// has no response (Core Spec §3.3.10.2.1, Table 45). Returns the error of
+// the drive; ErrTooLargeComPacket if the ComPacket does not fit in the
+// host's MaxComPacketSize; ErrTooLargePacket if the first Packet does not
+// fit in the ComPacket or in the host's MaxPacketSize; an error wrapping
+// io.ErrUnexpectedEOF if a header or the SubPacket's data is cut off; or
+// an error if the SubPacket is not a Data SubPacket.
+//
+// Each level is decoded within the one that holds it, so lengths that a
+// drive gets wrong cannot make the host read beyond the response. Bytes
+// after the first Packet and SubPacket are not read.
+//
+// Ref: Core Spec §3.2.3 "ComPackets, Packets & Subpackets".
 func (c *plainCom) Receive(ses *Session) ([]byte, error) {
 	buf := make([]byte, c.hp.MaxComPacketSize)
 	if err := c.d.IFRecv(drive.SecurityProtocolTCGManagement, uint16(ses.ComID), &buf); err != nil {
 		return nil, err
 	}
-	rdr := bytes.NewBuffer(buf)
-	compkthdr := comPacketHeader{}
-	if err := binary.Read(rdr, binary.BigEndian, &compkthdr); err != nil {
+	var compkt packet.ComPacket
+	if err := compkt.UnmarshalBinary(buf); err != nil {
+		if len(buf) >= packet.ComPacketHeaderSize {
+			// The header is complete, so its Length runs beyond the
+			// buffer, which holds MaxComPacketSize bytes.
+			return nil, fmt.Errorf("%w: %w", ErrTooLargeComPacket, err)
+		}
 		return nil, err
-	}
-	if uint(compkthdr.Length) > c.hp.MaxComPacketSize {
-		return nil, ErrTooLargeComPacket
 	}
 	// TODO: Handle OutstandingData and MinTransfer (if needed, haven't checked)
-	if compkthdr.Length == 0 {
+	if len(compkt.Payload) == 0 {
 		return []byte{}, nil
 	}
-	pkthdr := packetHeader{}
-	if err := binary.Read(rdr, binary.BigEndian, &pkthdr); err != nil {
+	var pkt packet.Packet
+	if err := pkt.UnmarshalBinary(compkt.Payload); err != nil {
+		if len(compkt.Payload) >= packet.PacketHeaderSize {
+			// The header is complete, so its Length runs beyond the
+			// ComPacket.
+			return nil, fmt.Errorf("%w: %w", ErrTooLargePacket, err)
+		}
 		return nil, err
 	}
-	if uint(pkthdr.Length) > c.hp.MaxPacketSize {
+	if uint(len(pkt.Payload)) > c.hp.MaxPacketSize {
 		return nil, ErrTooLargePacket
 	}
-	if pkthdr.Length == 0 {
+	if len(pkt.Payload) == 0 {
 		return []byte{}, nil
 	}
 	// TODO: Handle SeqNumber
 	// TODO: Handle AckType
-	subpkthdr := subPacketHeader{}
-	if err := binary.Read(rdr, binary.BigEndian, &subpkthdr); err != nil {
+	var subpkt packet.SubPacket
+	if err := subpkt.UnmarshalBinary(pkt.Payload); err != nil {
 		return nil, err
 	}
 	// TODO: Implement buffer management
-	if subpkthdr.Kind != 0 {
+	if subpkt.Kind != packet.KindData {
 		return nil, fmt.Errorf("only data subpackets are implemented")
 	}
-	if subpkthdr.Length == 0 {
+	if len(subpkt.Data) == 0 {
 		return []byte{}, nil
 	}
-	data := rdr.Bytes()
-	data = data[0:subpkthdr.Length]
-	return data, nil
+	return subpkt.Data, nil
 }

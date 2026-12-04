@@ -317,8 +317,10 @@ func TestSocketStatuses(t *testing.T) {
 	}{
 		{status: tpersock.StatusUnsupported, want: ErrNotSupported},
 		{status: tpersock.StatusInvalid, want: ErrNotSupported},
+		{status: tpersock.StatusInvalidTransferLength, want: ErrNotSupported},
 		{status: tpersock.StatusProtocolError, want: &tpersock.StatusError{Status: tpersock.StatusProtocolError}},
 		{status: tpersock.StatusInternalError, want: &tpersock.StatusError{Status: tpersock.StatusInternalError}},
+		{status: tpersock.StatusSyncViolation, want: &tpersock.StatusError{Status: tpersock.StatusSyncViolation}},
 	}
 	for _, tc := range tests {
 		t.Run(tc.status.String(), func(t *testing.T) {

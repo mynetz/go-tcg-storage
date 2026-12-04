@@ -10,7 +10,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
-	"fmt"
+	"math"
 )
 
 type TokenType uint8
@@ -37,9 +37,13 @@ var (
 	ReadLockEnabled  TokenType = 0x05
 	WriteLockEnabled TokenType = 0x06
 
-	ErrUnbalancedList              = errors.New("message contained unbalanced list structures")
+	ErrUnbalancedList = errors.New("message contained unbalanced list structures")
+	// Deprecated: Decode decodes medium integer atoms and no longer
+	// returns this error.
 	ErrMediumIntegerNotImplemented = errors.New("medium integer not implemented")
-	ErrLongIntegerNotImplemented   = errors.New("long integer not implemented")
+	// Deprecated: Decode decodes long integer atoms and no longer returns
+	// this error.
+	ErrLongIntegerNotImplemented = errors.New("long integer not implemented")
 )
 
 func (t *TokenType) String() string {
@@ -72,6 +76,19 @@ func Token(tok TokenType) []byte {
 	return []byte{byte(tok)}
 }
 
+// UInt encodes an unsigned integer as a tiny atom, or as a short atom of
+// 2, 4 or 8 bytes.
+//
+// Parameters:
+//   - val: the integer.
+//
+// Returns the encoded atom.
+//
+// Values above 32 bits take 8 bytes, as sedutil encodes them; the
+// smaller widths stay as they were, so the bytes sent to drives do not
+// change.
+//
+// Ref: Core Spec §3.2.2.3.1.1, Table 05; §3.2.2.3.1.2, Table 07.
 func UInt(val uint) []byte {
 	if val < 64 {
 		return []byte{uint8(val)}
@@ -82,9 +99,15 @@ func UInt(val uint) []byte {
 		binary.BigEndian.PutUint16(x[1:], uint16(val))
 		return x
 	}
-	x := make([]byte, 5)
-	x[0] = 0x84
-	binary.BigEndian.PutUint32(x[1:], uint32(val))
+	if uint64(val) <= math.MaxUint32 {
+		x := make([]byte, 5)
+		x[0] = 0x84
+		binary.BigEndian.PutUint32(x[1:], uint32(val))
+		return x
+	}
+	x := make([]byte, 9)
+	x[0] = 0x88
+	binary.BigEndian.PutUint64(x[1:], uint64(val))
 	return x
 }
 
@@ -102,90 +125,81 @@ func Bytes(b []byte) []byte {
 	}
 }
 
+// Decode decodes a data stream into its values.
+//
+// Parameters:
+//   - b: the data stream, such as the data of a Data subpacket.
+//
+// Returns the values in order: a List for each list, a uint for an
+// unsigned integer, an int for a signed integer, a []byte for a byte
+// sequence, and a TokenType for the other tokens, such as StartName and
+// Call. Empty atoms are dropped. Returns a *SyntaxError for a token that
+// DecodeTokens cannot decode, for an integer that does not fit in a uint
+// or an int, for a continued byte sequence, and, matching
+// ErrUnbalancedList, for an End List token without a list to end or a
+// list without its End List token.
+//
+// A host does not announce support for continued tokens in its
+// HostProperties, so a TPer does not send any (Core Spec §5.2.2.4.1.8),
+// and Decode rejects them rather than joining their parts.
+//
+// Ref: Core Spec §3.2.2.3; §3.2.2.3.1.5 "Empty Atom"; §3.2.2.3.2.2
+// "List".
 func Decode(b []byte) (List, error) {
-	res, rest, err := internalDecode(b, 0)
-	if len(rest) > 0 {
-		return nil, ErrUnbalancedList
+	toks, err := DecodeTokens(b)
+	if err != nil {
+		return nil, err
 	}
-	return res, err
-}
-
-func internalDecode(b []byte, depth int) (List, []byte, error) {
-	res := List{}
-	for len(b) > 0 {
-		s := 1
-		var x interface{}
-		if b[0]&0x80 == 0 {
-			// Tiny atom
-			x = uint(b[0])
-		} else if b[0]&0xC0 == 0x80 {
-			isbyte := b[0]&0x20 > 0
-			// Short atom
-			s = int(b[0] & 0xf)
-			if isbyte {
-				bc := make([]byte, s)
-				copy(bc, b[1:1+s])
-				x = bc
-			} else {
-				var v uint
-				for _, i := range b[1 : 1+s] {
-					v = v<<8 | uint(i)
+	// The list being built is the last one on the stack. A Start List
+	// token pushes a new list, and its End List token appends it to the
+	// list below.
+	type frame struct {
+		list List
+		off  int
+	}
+	stack := []frame{{list: List{}}}
+	for _, tok := range toks {
+		var v interface{}
+		switch x := tok.Value.(type) {
+		case TokenType:
+			switch x {
+			case EmptyAtom:
+				continue
+			case StartList:
+				stack = append(stack, frame{list: List{}, off: tok.Offset})
+				continue
+			case EndList:
+				if len(stack) == 1 {
+					return nil, &SyntaxError{Offset: tok.Offset, Err: ErrUnbalancedList}
 				}
-				x = v
+				v = stack[len(stack)-1].list
+				stack = stack[:len(stack)-1]
+			default:
+				v = x
 			}
-			s += 1
-		} else if b[0]&0xE0 == 0xC0 { // Medium atom
-			isbyte := b[0]&0x10 > 0
-			s = int(b[0]&0x7)<<8 | int(b[1])
-			if isbyte {
-				bc := make([]byte, s)
-				copy(bc, b[2:2+s])
-				x = bc
-				s += 2
-			} else {
-				return nil, nil, ErrMediumIntegerNotImplemented
+		case uint64:
+			if uint64(uint(x)) != x {
+				return nil, syntaxError(tok.Offset, "unsigned integer %d does not fit in a uint", x)
 			}
-		} else if b[0]&0xF0 == 0xE0 { // Long atom
-			isbyte := b[0]&0x02 > 0
-			s = int(b[1])<<16 | int(b[2])<<8 | int(b[3])
-			if isbyte {
-				bc := make([]byte, s)
-				copy(bc, b[4:4+s])
-				x = bc
-				s += 4
-			} else {
-				return nil, nil, ErrLongIntegerNotImplemented
+			v = uint(x)
+		case int64:
+			if int64(int(x)) != x {
+				return nil, syntaxError(tok.Offset, "signed integer %d does not fit in an int", x)
 			}
-		} else if b[0] == byte(StartList) {
-			list, rest, err := internalDecode(b[1:], depth+1)
-			if err != nil {
-				return nil, nil, err
+			v = int(x)
+		case []byte:
+			if tok.Continued {
+				return nil, syntaxError(tok.Offset, "continued byte sequences are not supported")
 			}
-			s = (len(b) - len(rest))
-			x = list
-		} else if b[0] == byte(EndList) {
-			if depth == 0 {
-				return nil, nil, ErrUnbalancedList
-			}
-			b = b[1:]
-			break
-		} else if b[0]&0xF0 == 0xF0 {
-			// Token
-			x = TokenType(uint8(b[0]))
-			// according to 3.2.2.3.1.5 Empty Atom, EmptyAtom "SHALL be ignored"
-			if x == EmptyAtom {
-				x = nil
-			}
-		} else {
-			// unreachable
-			return nil, nil, fmt.Errorf("unknown atom 0x%02x", b[0])
+			v = x
 		}
-		if x != nil {
-			res = append(res, x)
-		}
-		b = b[s:]
+		top := &stack[len(stack)-1]
+		top.list = append(top.list, v)
 	}
-	return res, b, nil
+	if len(stack) > 1 {
+		return nil, &SyntaxError{Offset: stack[len(stack)-1].off, Err: ErrUnbalancedList}
+	}
+	return stack[0].list, nil
 }
 
 func EqualBytes(obj interface{}, b []byte) bool {

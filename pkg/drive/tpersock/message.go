@@ -204,12 +204,14 @@ func WriteMessage(w io.Writer, typ Type, flags Flags, id uint32, payload []byte)
 type Status uint32
 
 const (
-	StatusSuccess       Status = 0 // the request was processed
-	StatusProtocolError Status = 1 // the request was malformed
-	StatusUnsupported   Status = 2 // the message type, security protocol or reset type is not supported
-	StatusInvalid       Status = 3 // a field of the request is invalid
-	StatusIncompatible  Status = 4 // HELLO only: the version or features are not compatible
-	StatusInternalError Status = 5 // the back end failed to process the request
+	StatusSuccess               Status = 0 // the request was processed
+	StatusProtocolError         Status = 1 // the request was malformed
+	StatusUnsupported           Status = 2 // the message type, security protocol or reset type is not supported
+	StatusInvalid               Status = 3 // a field of the request is invalid
+	StatusIncompatible          Status = 4 // HELLO only: the version or features are not compatible
+	StatusInternalError         Status = 5 // the back end failed to process the request
+	StatusSyncViolation         Status = 6 // IF_SEND only: the command violates the synchronous protocol
+	StatusInvalidTransferLength Status = 7 // IF_SEND only: the transfer length is invalid for the command
 )
 
 // String returns the name of the status.
@@ -230,6 +232,10 @@ func (s Status) String() string {
 		return "INCOMPATIBLE"
 	case StatusInternalError:
 		return "INTERNAL_ERROR"
+	case StatusSyncViolation:
+		return "SYNC_VIOLATION"
+	case StatusInvalidTransferLength:
+		return "INVALID_TRANSFER_LENGTH"
 	default:
 		return fmt.Sprintf("status %d", uint32(s))
 	}
