@@ -5,10 +5,13 @@
 package core_test
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/open-source-firmware/go-tcg-storage/internal/testhelper"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core"
+	"github.com/open-source-firmware/go-tcg-storage/pkg/core/method"
+	"github.com/open-source-firmware/go-tcg-storage/pkg/core/uid"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/drive"
 )
 
@@ -109,5 +112,41 @@ func TestControlSessionSimulator(t *testing.T) {
 	}
 	if hp.MaxComPacketSize != 1048576 || hp.MaxPacketSize != 1048556 || hp.MaxIndTokenSize != 1048520 {
 		t.Errorf("host buffer sizes = %d, %d, %d; want 1048576, 1048556, 1048520", hp.MaxComPacketSize, hp.MaxPacketSize, hp.MaxIndTokenSize)
+	}
+}
+
+// TestSessionSimulator opens a session to the Admin SP of a simulated
+// Pyrite SSC 2.01 drive with NewSession and closes it with Close. The
+// drive assigns a TSN outside the range reserved for special sessions. A
+// session to the Locking SP, which is Manufactured-Inactive until
+// Activate, fails with INVALID_PARAMETER.
+//
+// Ref: Core Spec §3.3.7.1.1, §3.3.7.1.5; §5.2.3.1, §5.2.3.2; Pyrite SSC
+// v2.01 §5.2.2.1. TCG Storage Opal Family Test Cases v1.02, ETC-20.
+func TestSessionSimulator(t *testing.T) {
+	c, err := core.NewCoreFromDrive(testhelper.Open(t))
+	if err != nil {
+		t.Fatalf("NewCoreFromDrive: %v", err)
+	}
+	comID, _, err := core.FindComID(c, c.Level0Discovery)
+	if err != nil {
+		t.Fatalf("FindComID: %v", err)
+	}
+	cs, err := core.NewControlSession(c, c.Level0Discovery, core.WithComID(comID))
+	if err != nil {
+		t.Fatalf("NewControlSession: %v", err)
+	}
+	s, err := cs.NewSession(uid.AdminSP)
+	if err != nil {
+		t.Fatalf("NewSession(AdminSP): %v", err)
+	}
+	if s.TSN < 4096 {
+		t.Errorf("TSN = %d, want at least 4096", s.TSN)
+	}
+	if err := s.Close(); err != nil {
+		t.Errorf("Close: %v", err)
+	}
+	if _, err := cs.NewSession(uid.LockingSP); !errors.Is(err, method.ErrMethodStatusInvalidParameter) {
+		t.Errorf("NewSession(LockingSP) error = %v, want %v", err, method.ErrMethodStatusInvalidParameter)
 	}
 }
