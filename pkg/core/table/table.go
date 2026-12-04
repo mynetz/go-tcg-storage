@@ -19,10 +19,10 @@ import (
 type TableUID [8]byte
 
 var (
-	CellBlock_StartRow    uint = 1
-	CellBlock_EndRow      uint = 2
-	CellBlock_StartColumn uint = 3
-	CellBlock_EndColumn   uint = 4
+	CellBlock_StartRow    uint = method.CellBlockStartRow
+	CellBlock_EndRow      uint = method.CellBlockEndRow
+	CellBlock_StartColumn uint = method.CellBlockStartColumn
+	CellBlock_EndColumn   uint = method.CellBlockEndColumn
 
 	Table_ColumnUID uint = 0
 
@@ -206,7 +206,7 @@ func NewSetCall(s *core.Session, row uid.RowUID) *method.MethodCall {
 		mc.StartList()
 		mc.StartList()
 	} else {
-		mc.StartOptionalParameter(1, "Values")
+		mc.StartOptionalParameter(method.SetValues, "Values")
 		mc.StartList()
 	}
 	return mc

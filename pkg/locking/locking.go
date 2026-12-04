@@ -12,13 +12,14 @@ import (
 
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core/method"
+	"github.com/open-source-firmware/go-tcg-storage/pkg/core/schema"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core/table"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core/uid"
 )
 
 var (
-	LifeCycleStateManufacturedInactive table.LifeCycleState = 8
-	LifeCycleStateManufactured         table.LifeCycleState = 9
+	LifeCycleStateManufacturedInactive = schema.LifeCycleStateManufacturedInactive
+	LifeCycleStateManufactured         = schema.LifeCycleStateManufactured
 )
 
 type LockingSP struct {

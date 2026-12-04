@@ -11,13 +11,14 @@ import (
 
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core/method"
+	"github.com/open-source-firmware/go-tcg-storage/pkg/core/schema"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core/stream"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core/uid"
 )
 
 var (
-	Admin_C_PIN_ColumnPIN         uint = 3
-	Admin_SP_ColumnLifeCycleState uint = 6
+	Admin_C_PIN_ColumnPIN         uint = schema.CPINPIN
+	Admin_SP_ColumnLifeCycleState uint = schema.SPLifeCycleState
 )
 
 func Admin_C_PIN_MSID_GetPIN(s *core.Session) ([]byte, error) {
@@ -43,7 +44,7 @@ func Admin_C_Pin_SID_SetPIN(s *core.Session, password []byte) error {
 	if s.ProtocolLevel == core.ProtocolLevelEnterprise {
 		mc.Bytes([]byte("PIN"))
 	} else {
-		mc.Token(stream.OpalPIN)
+		mc.UInt(schema.CPINPIN)
 	}
 
 	mc.Bytes(password)
@@ -163,51 +164,26 @@ func Admin_TPerInfo(s *core.Session) (map[uid.RowUID]Admin_TPerInfoRow, error) {
 	return res, nil
 }
 
-type LifeCycleState int
+// LifeCycleState is the life cycle state of an SP, which
+// Admin_SP_GetLifeCycleState reads; -1 stands for a state that is not
+// known.
+type LifeCycleState = schema.LifeCycleState
 
+// The life cycle states, by the names that this package has always given
+// them.
 const (
-	Issued LifeCycleState = 0 + iota
-	IssuedDisabled
-	IssuedFrozen
-	IssuedDisabledFrozen
-	IssuedFailed
-	_
-	_
-	_
-	ManufacturedInactive
-	Manufactured
-	ManufacturedDisabled
-	ManufacturedFrozen
-	ManufacturedDisabledFrozen
-	ManufacturedFailed
-	_
-	_
+	Issued                     = schema.LifeCycleStateIssued
+	IssuedDisabled             = schema.LifeCycleStateIssuedDisabled
+	IssuedFrozen               = schema.LifeCycleStateIssuedFrozen
+	IssuedDisabledFrozen       = schema.LifeCycleStateIssuedDisabledFrozen
+	IssuedFailed               = schema.LifeCycleStateIssuedFailed
+	ManufacturedInactive       = schema.LifeCycleStateManufacturedInactive
+	Manufactured               = schema.LifeCycleStateManufactured
+	ManufacturedDisabled       = schema.LifeCycleStateManufacturedDisabled
+	ManufacturedFrozen         = schema.LifeCycleStateManufacturedFrozen
+	ManufacturedDisabledFrozen = schema.LifeCycleStateManufacturedDisabledFrozen
+	ManufacturedFailed         = schema.LifeCycleStateManufacturedFailed
 )
-
-// lifeCycleStateNames holds the names of the life cycle states, indexed
-// by value: those of Core Spec Table 103 and, for the states that it
-// reserves for SSCs, those of Pyrite SSC v2.01 Table 44.
-var lifeCycleStateNames = [...]string{
-	"Issued", "Issued-Disabled", "Issued-Frozen", "Issued-Disabled-Frozen", "Issued-Failed",
-	"Unassigned", "Unassigned", "Unassigned",
-	"Manufactured-Inactive", "Manufactured", "Manufactured-Disabled", "Manufactured-Frozen",
-	"Manufactured-Disabled-Frozen", "Manufactured-Failed",
-	"Unassigned", "Unassigned",
-}
-
-// String returns the name of the life cycle state.
-//
-// Returns the name that the specifications give the state, "Unassigned"
-// for the values they leave unassigned, or the value in decimal for a
-// value outside the enumeration, such as -1 for an unknown state.
-//
-// Ref: Core Spec §5.1.3.46, Table 103; Pyrite SSC v2.01 §5.2.3, Table 44.
-func (l LifeCycleState) String() string {
-	if l < 0 || int(l) >= len(lifeCycleStateNames) {
-		return fmt.Sprintf("LifeCycleState(%d)", int(l))
-	}
-	return lifeCycleStateNames[l]
-}
 
 func Admin_SP_GetLifeCycleState(s *core.Session, spid uid.SPID) (LifeCycleState, error) {
 	val, err := GetCell(s, uid.RowUID(spid), Admin_SP_ColumnLifeCycleState, "LifeCycleState")

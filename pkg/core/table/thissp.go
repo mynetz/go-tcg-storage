@@ -47,7 +47,7 @@ func ThisSP_Authenticate(s *core.Session, authority uid.AuthorityObjectUID, proo
 	}
 	mc := method.NewMethodCall(uid.InvokeIDThisSP, authUID, s.MethodFlags)
 	mc.Bytes(authority[:])
-	mc.StartOptionalParameter(0, "Challenge")
+	mc.StartOptionalParameter(method.AuthenticateProof, "Challenge")
 	mc.Bytes(proof)
 	mc.EndOptionalParameter()
 	resp, err := s.ExecuteMethod(mc)
