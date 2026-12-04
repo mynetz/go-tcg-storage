@@ -70,7 +70,8 @@ type Range struct {
 	// Index is the index of the range, less than the number of ranges.
 	// Index 0 is the Global range.
 	Index uint32
-	// Flags holds the lock bits of the range.
+	// Flags holds the lock bits of the range: RangeReadLockEnabled,
+	// RangeWriteLockEnabled, RangeReadLocked and RangeWriteLocked.
 	Flags uint32
 	// SLBA is the first logical block of the range. It is ignored for the
 	// Global range.
@@ -79,6 +80,20 @@ type Range struct {
 	// is not configured. It is ignored for the Global range.
 	NLB uint64
 }
+
+// The lock bits in the Flags of a Range.
+const (
+	// RangeReadLockEnabled is READ_LOCK_ENABLED: reads of the range are
+	// denied while it is read locked.
+	RangeReadLockEnabled uint32 = 1 << 0
+	// RangeWriteLockEnabled is WRITE_LOCK_ENABLED: writes to the range
+	// are denied while it is write locked.
+	RangeWriteLockEnabled uint32 = 1 << 1
+	// RangeReadLocked is READ_LOCKED: the range is read locked.
+	RangeReadLocked uint32 = 1 << 2
+	// RangeWriteLocked is WRITE_LOCKED: the range is write locked.
+	RangeWriteLocked uint32 = 1 << 3
+)
 
 // Snapshot is the payload of a SNAPSHOT event, which reports the complete
 // locking state.
