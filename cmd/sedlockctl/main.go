@@ -117,6 +117,6 @@ func main() {
 	}()
 
 	// Run the command
-	err = ctx.Run(&context{session: l})
+	err = ctx.Run(&context{session: l, mbrShadowing: locking.SupportsMBRShadowing(lmeta.D0)})
 	ctx.FatalIfErrorf(err)
 }

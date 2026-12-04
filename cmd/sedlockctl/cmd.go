@@ -15,6 +15,9 @@ import (
 
 type context struct {
 	session *locking.LockingSP
+	// mbrShadowing tells whether the drive supports MBR shadowing, which
+	// Pyrite and Opalite make optional.
+	mbrShadowing bool
 }
 
 type listCmd struct{}
@@ -88,7 +91,7 @@ func (u unlockAllCmd) Run(ctx *context) error {
 			return fmt.Errorf("write unlock range %d failed: %v", i, err)
 		}
 	}
-	if !u.KeepMbrDone {
+	if !u.KeepMbrDone && ctx.mbrShadowing {
 		if err := ctx.session.SetMBRDone(true); err != nil {
 			return fmt.Errorf("SetMBRDone failed: %v", err)
 		}
