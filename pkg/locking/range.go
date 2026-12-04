@@ -60,34 +60,51 @@ func fillRanges(s *core.Session, l *LockingSP) error {
 		if err != nil {
 			continue
 		}
-		r := &Range{
-			l: l,
-		}
-		copy(r.UID[:], lr.UID[:])
-		if bytes.Equal(r.UID[:], uid.GlobalRangeRowUID[:]) {
+		r := newRange(l, luid, lr)
+		if r.isGlobal {
 			l.GlobalRange = r
-			r.isGlobal = true
 		}
-		if lr.Name != nil && len(*lr.Name) > 0 {
-			r.Name = lr.Name
-		}
-		if lr.RangeStart != nil && lr.RangeLength != nil {
-			r.Start = LockRange(*lr.RangeStart)
-			r.End = r.Start + LockRange(*lr.RangeLength)
-		}
-		if lr.ReadLockEnabled != nil && lr.WriteLockEnabled != nil {
-			r.ReadLockEnabled = *lr.ReadLockEnabled
-			r.WriteLockEnabled = *lr.WriteLockEnabled
-		}
-		if lr.ReadLocked != nil && lr.WriteLocked != nil {
-			r.ReadLocked = *lr.ReadLocked
-			r.WriteLocked = *lr.WriteLocked
-		}
-		// TODO: Enumerate users with permissions on this range
-		// TODO: Fill the LockOnReset property
 		l.Ranges = append(l.Ranges, r)
 	}
 	return nil
+}
+
+// newRange returns the range of a locking session that a row of the
+// Locking table describes.
+//
+// Parameters:
+//   - l: the locking session.
+//   - luid: the UID of the row, as Next returned it.
+//   - lr: the cells of the row that Get returned.
+//
+// The UID that Next returned names the range, not the UID column of the
+// row: Get returns that column only where an ACE grants it, which
+// Pyrite's ACE for the Global Range does not (Pyrite SSC v2.01 §4.3.1.7,
+// Table 37).
+func newRange(l *LockingSP, luid uid.RowUID, lr *table.LockingRow) *Range {
+	r := &Range{
+		l:        l,
+		UID:      luid,
+		isGlobal: luid == uid.GlobalRangeRowUID,
+	}
+	if lr.Name != nil && len(*lr.Name) > 0 {
+		r.Name = lr.Name
+	}
+	if lr.RangeStart != nil && lr.RangeLength != nil {
+		r.Start = LockRange(*lr.RangeStart)
+		r.End = r.Start + LockRange(*lr.RangeLength)
+	}
+	if lr.ReadLockEnabled != nil && lr.WriteLockEnabled != nil {
+		r.ReadLockEnabled = *lr.ReadLockEnabled
+		r.WriteLockEnabled = *lr.WriteLockEnabled
+	}
+	if lr.ReadLocked != nil && lr.WriteLocked != nil {
+		r.ReadLocked = *lr.ReadLocked
+		r.WriteLocked = *lr.WriteLocked
+	}
+	// TODO: Enumerate users with permissions on this range
+	// TODO: Fill the LockOnReset property
+	return r
 }
 
 func (r *Range) UnlockRead() error {
