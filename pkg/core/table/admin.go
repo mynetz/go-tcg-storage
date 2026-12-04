@@ -8,7 +8,6 @@ package table
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core"
 	"github.com/open-source-firmware/go-tcg-storage/pkg/core/method"
@@ -185,39 +184,29 @@ const (
 	_
 )
 
+// lifeCycleStateNames holds the names of the life cycle states, indexed
+// by value: those of Core Spec Table 103 and, for the states that it
+// reserves for SSCs, those of Pyrite SSC v2.01 Table 44.
+var lifeCycleStateNames = [...]string{
+	"Issued", "Issued-Disabled", "Issued-Frozen", "Issued-Disabled-Frozen", "Issued-Failed",
+	"Unassigned", "Unassigned", "Unassigned",
+	"Manufactured-Inactive", "Manufactured", "Manufactured-Disabled", "Manufactured-Frozen",
+	"Manufactured-Disabled-Frozen", "Manufactured-Failed",
+	"Unassigned", "Unassigned",
+}
+
+// String returns the name of the life cycle state.
+//
+// Returns the name that the specifications give the state, "Unassigned"
+// for the values they leave unassigned, or the value in decimal for a
+// value outside the enumeration, such as -1 for an unknown state.
+//
+// Ref: Core Spec §5.1.3.46, Table 103; Pyrite SSC v2.01 §5.2.3, Table 44.
 func (l LifeCycleState) String() string {
-	var s strings.Builder
-	switch l {
-	case Issued:
-		s.WriteString("Issued")
-	case IssuedDisabled:
-		s.WriteString("Issued-Disabled")
-	case IssuedFrozen:
-		s.WriteString("Issued-Frozen")
-	case IssuedDisabledFrozen:
-		s.WriteString("Issued-DisabledFrozen")
-	case IssuedFailed:
-		s.WriteString("Issued-Failed")
-	case 5, 6, 7:
-		s.WriteString("Unasigned")
-	case 8:
-		s.WriteString("Manufactured-Inactive")
-	case 9:
-		s.WriteString("Manufactured")
-	case 10:
-		s.WriteString("Manufactured-Disabled")
-	case 11:
-		s.WriteString("Manufactured-Frozen")
-	case 12:
-		s.WriteString("Manufactured-DisabledFrozen")
-	case 13:
-		s.WriteString("Manufactured-Failed")
-	case 14, 15:
-		s.WriteString("Unassnged")
-	default:
-		s.WriteString("Invalid LiveCycleState")
+	if l < 0 || int(l) >= len(lifeCycleStateNames) {
+		return fmt.Sprintf("LifeCycleState(%d)", int(l))
 	}
-	return s.String()
+	return lifeCycleStateNames[l]
 }
 
 func Admin_SP_GetLifeCycleState(s *core.Session, spid uid.SPID) (LifeCycleState, error) {
